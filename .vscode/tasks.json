@@ -1,0 +1,125 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "dev: cleanup",
+      "detail": "结束残留的 comparer.exe，并回收 5199 端口上的 Vite 进程树",
+      "type": "shell",
+      "command": "powershell.exe",
+      "args": [
+        "-NoLogo",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/.vscode/stop-dev.ps1"
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "panel": "dedicated", "reveal": "silent", "close": true, "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "dev: build",
+      "detail": "cargo build（debug，前端走 devUrl，不内嵌 dist）",
+      "type": "shell",
+      "command": "cargo",
+      "args": ["build"],
+      "options": { "cwd": "${workspaceFolder}/src-tauri" },
+      "problemMatcher": ["$rustc"],
+      "group": "build",
+      "presentation": { "panel": "dedicated", "reveal": "silent", "clear": true }
+    },
+    {
+      "label": "dev: vite",
+      "detail": "启动 Vite dev server（5199，HMR），就绪后保持运行",
+      "type": "shell",
+      "command": "powershell.exe",
+      "args": [
+        "-NoLogo",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/.vscode/start-vite.ps1"
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": { "regexp": "^\\[dev\\]\\s+(?:error|ERROR)[:：]\\s*(.*)$", "message": 1 },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^\\[dev\\] starting Vite",
+          "endsPattern": "^\\[dev\\] Vite ready"
+        }
+      },
+      "runOptions": { "reevaluateOnRerun": true },
+      "presentation": { "panel": "dedicated", "reveal": "always", "focus": false, "clear": true }
+    },
+    {
+      "label": "dev: prepare",
+      "detail": "清理残留 -> 构建 -> 启动 Vite（F5 的 preLaunchTask）",
+      "dependsOrder": "sequence",
+      "dependsOn": ["dev: cleanup", "dev: build", "dev: vite"],
+      "problemMatcher": []
+    },
+    {
+      "label": "release: build",
+      "detail": "scripts/build.ps1 -NoPackage：vite build + cargo build --features custom-protocol",
+      "type": "shell",
+      "command": "powershell.exe",
+      "args": [
+        "-NoLogo",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/scripts/build.ps1",
+        "-NoPackage"
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "build",
+      "problemMatcher": [],
+      "presentation": { "panel": "dedicated", "reveal": "always", "focus": false, "clear": true }
+    },
+    {
+      "label": "release: package",
+      "detail": "scripts/build.ps1：编译 + 组装 + packer 出安装包",
+      "type": "shell",
+      "command": "powershell.exe",
+      "args": [
+        "-NoLogo",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/scripts/build.ps1"
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "build",
+      "problemMatcher": [],
+      "presentation": { "panel": "dedicated", "reveal": "always", "focus": false, "clear": true }
+    },
+    {
+      "label": "test: rust",
+      "detail": "cargo test --lib（比较内核单元测试）",
+      "type": "shell",
+      "command": "cargo",
+      "args": ["test", "--lib"],
+      "options": { "cwd": "${workspaceFolder}/src-tauri" },
+      "problemMatcher": ["$rustc"],
+      "group": "test",
+      "presentation": { "panel": "dedicated", "reveal": "always", "clear": true }
+    },
+    {
+      "label": "check: frontend",
+      "detail": "vue-tsc 类型检查",
+      "type": "shell",
+      "command": "node",
+      "args": ["node_modules/vue-tsc/bin/vue-tsc.js", "--noEmit"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$tsc"],
+      "presentation": { "panel": "dedicated", "reveal": "always", "clear": true }
+    }
+  ]
+}

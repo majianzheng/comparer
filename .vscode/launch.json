@@ -1,0 +1,44 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Comparer Dev（Vite HMR + Rust 断点，推荐 F5）",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/src-tauri/target/debug/comparer.exe",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "stopOnEntry": false,
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen",
+      "sourceLanguages": ["rust"],
+      "env": {
+        "RUST_BACKTRACE": "1"
+      },
+      // 清理残留 -> cargo build(debug) -> 启动并等待 Vite(5199) 就绪
+      "preLaunchTask": "dev: prepare",
+      // 停止调试后回收 Vite 与残留进程，保证下一次 F5 干净启动
+      "postDebugTask": "dev: cleanup"
+    },
+    {
+      "name": "Comparer Dev（附加到已运行进程）",
+      "type": "lldb",
+      "request": "attach",
+      "pid": "${command:pickProcess}",
+      "sourceLanguages": ["rust"]
+    },
+    {
+      "name": "Comparer Release（构建并运行）",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/src-tauri/target/release/comparer.exe",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "stopOnEntry": false,
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen",
+      "sourceLanguages": ["rust"],
+      "preLaunchTask": "release: build"
+    }
+  ]
+}

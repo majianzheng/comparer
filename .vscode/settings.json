@@ -1,0 +1,12 @@
+{
+  "rust-analyzer.linkedProjects": ["src-tauri/Cargo.toml"],
+  "files.exclude": {
+    "build": true,
+    "src-tauri/target": true
+  },
+  "search.exclude": {
+    "build": true,
+    "dist": true,
+    "src-tauri/target": true
+  }
+}

@@ -1,0 +1,190 @@
+# Comparer
+
+> A local-first file comparison tool in the spirit of Beyond Compare. Built with **Tauri 2 + Vue 3 + Rust**, it offers six views — text, table, folder, hex, image and three-way merge — and can compare files pulled directly from FTP / SFTP / HTTP servers.
+
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%201803%2B-blue.svg)](https://www.microsoft.com/windows/)
+[![Stack](https://img.shields.io/badge/stack-Tauri%202%20%C2%B7%20Vue%203%20%C2%B7%20Rust-orange.svg)](https://tauri.app/)
+[![Version](https://img.shields.io/badge/version-0.1.0-green.svg)](package.json)
+[![Language](https://img.shields.io/badge/语言-简体中文%20%2F%20English-purple.svg)](README.md)
+
+**中文文档：** [README.md](README.md)
+
+---
+
+## Contents
+
+- [Why Comparer](#why-comparer)
+- [At a glance](#at-a-glance)
+- [Key features](#key-features)
+- [Six comparison views](#six-comparison-views)
+- [Quick start](#quick-start)
+- [How to use](#how-to-use)
+- [Remote file comparison](#remote-file-comparison)
+- [Architecture](#architecture)
+- [Project layout](#project-layout)
+- [Known limitations & roadmap](#known-limitations--roadmap)
+- [License](#license)
+
+---
+
+## Why Comparer
+
+When you need to find the difference between two logs, configs or spreadsheets, web tools require uploading your files, CLI tools make character-level differences hard to see, and mainstream GUI tools do not always fit your workflow. Comparer aims to be:
+
+1. **Local** — your files never leave the machine;
+2. **Readable** — character-level inline highlights, visible whitespace, per-line CR/LF distinction;
+3. **Fast on big files** — virtual scrolling plus a Rust comparison engine, comfortable with hundred-thousand-line logs;
+4. **Editable** — edit either side inline and save per side, with an automatic backup.
+
+## At a glance
+
+The home screen lets you pick a comparison type or drop two files / folders onto the window. Path boxes accept typed or pasted paths — press Enter to compare, or click the folder icon to browse.
+
+![Home screen](docs/images/home.png)
+
+All six views share the same interaction model: previous / next difference, show-only-differences, swap sides, refresh, session history, light/dark theme and Chinese/English UI.
+
+![Feature overview](docs/images/features.svg)
+
+Differences are shown side by side with inline highlights. Consecutive changed lines count as **one block**, and navigation also scrolls horizontally to the changed characters.
+
+![Difference display](docs/images/diff-demo.svg)
+
+## Key features
+
+- **Character-level diffs** — not just "which line changed" but "which characters changed", with correct display columns for CJK text.
+- **Visible whitespace** — `·` space, `→···` tab, `␍` CR, `␊` LF, `␍␊` CRLF, plus glyphs for zero-width and control characters, each with a hover explanation.
+- **Per-line EOL tracking** — the backend records the actual line ending of every line, so mixed-EOL files are visible. A lone `\r` inside a line stays part of the content and never makes two different logs look identical.
+- **Difference-block navigation** — a contiguous run of changed lines is one "difference"; previous / next jumps block by block, wraps around, highlights the whole block and handles horizontal reveal.
+- **Inline edit and save** — double-click a line to edit (Enter commits, Esc cancels). Each pane has its own floppy-disk save button with an unsaved-line count. Saves create a `.comparer.bak` backup and preserve the original encoding and line endings.
+- **Rules & filters** — one dialog for default ignore-whitespace / ignore-case, folder comparison mode, exclusion patterns, hidden files and filename case. Saving immediately reapplies to open views.
+- **Sessions & history** — recent pairs are stored locally and reopen in one click. Single-instance mode forwards paths passed from Explorer or the command line to the running window.
+- **The details** — frameless window, light/dark themes, bilingual UI, font size control, syntax highlighting, Windows shell menu integration.
+
+## Six comparison views
+
+| View | For | Highlights |
+| --- | --- | --- |
+| Text | Any text, code or logs | Encoding detection, inline highlights, ignore whitespace/case, inline edit and per-side save |
+| Table | `.xlsx` / `.xls` / `.csv` / `.tsv` | Sheet switching, CSV delimiters, cell-level diffs, swap sides, horizontal reveal |
+| Folder | Two directories | Recursive scan, size/time/content hash, exclusion filters, expandable tree |
+| Hex | Binary files | Byte offsets, diff highlighting, chunked reads, synced scrolling |
+| Image | PNG / JPG / BMP / GIF / WebP | Pixel differences, region selection, synced zoom |
+| Merge / Multi | Three versions or many files | Left/base/right side-by-side, multi-file hash overview, quick swap |
+
+Word, PDF and e-book documents are extracted to text and shown in a read-only comparison view (the originals are never written back).
+
+## Quick start
+
+### Requirements
+
+- Node.js 18+ and npm
+- Rust with the Windows GNU toolchain (pinned in `rust-toolchain.toml`)
+- Windows 10 1803+ / Windows 11 (WebView2 runtime is built in)
+- [Git for Windows](https://gitforwindows.org/) — **only needed for SFTP / SCP**, it ships an SFTP-capable curl
+
+### Development
+
+```bash
+npm install
+npm run dev        # Vite only; open the UI in a regular browser
+npm run app:dev    # Launch the Tauri desktop app
+```
+
+### Release build
+
+```bash
+powershell -ExecutionPolicy Bypass -File scripts/build.ps1
+```
+
+The script builds the frontend, compiles the Rust release binary with `custom-protocol`, verifies that the frontend assets are embedded, assembles the install directory and creates a setup package with packer. Outputs:
+
+- Installer: `dist/Comparer_Setup_0.1.0.exe`
+- Portable directory: `build/staging`
+
+> If security software on your machine locks files under `target`, see the project notes for the workaround: set `RUSTC_STAGE=1` to skip the `proc-macro2` build probe.
+
+## How to use
+
+1. **Pick files** — click a card on the home screen, or type / paste paths into the boxes and press Enter. Click the folder icon to browse.
+2. **Read diffs** — `0/2` in the toolbar means "2 difference **blocks**". Use the arrows or previous / next; navigation wraps around.
+3. **Edit** — double-click a line to edit, Enter to commit, Esc to cancel. The save button on that side lights up with an unsaved count; click it or press `Ctrl+S` to write.
+4. **Copy to the other side** — right-click a difference row to copy a line or a whole block; toolbar arrows sync a whole block.
+5. **Tune rules** — Tools → Rules & filters. Changes apply immediately to open views.
+6. **Sessions** — multiple comparison tabs at once; the Session menu can close others / all, refresh and swap sides.
+
+## Remote file comparison
+
+Tools → **Remote file compare (FTP / SFTP / HTTP…)**. Fill in both sides and click "Fetch & compare". Files are downloaded to the system temp folder, then compared exactly like local files.
+
+![Remote dialog](docs/images/remote-compare.png)
+
+**Protocols**
+
+`SFTP` · `SCP` · `FTP` · `FTPS` (implicit 990 / explicit STARTTLS) · `HTTPS` · `HTTP`
+
+**Authentication**
+
+| Protocol | Available methods |
+| --- | --- |
+| SFTP / SCP | Password, private key (with optional passphrase), SSH Agent |
+| FTP / FTPS | Anonymous, password, client certificate |
+| HTTP / HTTPS | Anonymous, password (Basic), Bearer Token, client certificate |
+
+Credentials are passed to curl through stdin configuration — never on the command line — and passwords, passphrases, tokens and usernames are redacted from error messages. Downloaded files are timestamped and cleaned up after 24 hours.
+
+> **SFTP / SCP prerequisite**: Windows' built-in `curl.exe` is compiled without SFTP. Comparer looks for an SFTP-capable curl in this order: `remote\curl.exe` next to the executable → Git for Windows' `mingw64\bin\curl.exe` → system curl (verified against its protocol list). If none supports SFTP, you get an actionable error. FTP / FTPS / HTTP / HTTPS work with the system curl.
+
+## Architecture
+
+![Architecture](docs/images/architecture.svg)
+
+The frontend handles presentation and interaction only; comparison, encoding detection and file writes all live in Rust behind Tauri IPC. Directory walking, spreadsheet parsing, document extraction and pixel comparison run in `spawn_blocking` so the UI stays responsive; large files are read in chunks and the frontend renders only visible rows.
+
+- **Frontend**: Vue 3 + TypeScript + Element Plus + Pinia + vue-i18n, built with Vite
+- **Shell**: Tauri 2 — frameless window, single instance, CLI argument forwarding, Windows shell menu
+- **Engine**: Rust, custom line/inline diff, with `calamine` and image/PDF libraries
+- **Transfer**: curl with stdin configuration — no ssh2 / OpenSSL native dependencies
+
+## Project layout
+
+```text
+comparer/
+├── src/                     # Vue frontend
+│   ├── views/               # Six comparison views + home
+│   ├── components/          # Title bar, path input, rules/remote dialogs
+│   ├── stores/              # Sessions, settings, status, command bus
+│   ├── api/                 # Tauri invoke wrappers
+│   ├── i18n/                # Chinese / English strings
+│   └── styles/              # Theme and comparison styles
+├── src-tauri/               # Rust backend
+│   └── src/
+│       ├── textdiff.rs      # Text loading and diff engine
+│       ├── table_diff.rs    # Excel / CSV / TSV
+│       ├── folder.rs        # Directory comparison
+│       ├── hexdiff.rs / imgdiff.rs
+│       ├── doctext.rs       # Word / PDF text extraction
+│       ├── remote.rs        # FTP/FTPS/SFTP/SCP/HTTP(S) fetch
+│       └── merge.rs / detect.rs / fsops.rs / ipc.rs / shellmenu.rs
+├── scripts/                 # Build, icons and shell-menu ACL scripts
+├── samples/                 # Sample files for demos
+├── docs/images/             # README illustrations
+├── README.md                # 中文文档
+└── README_EN.md             # This file
+```
+
+## Known limitations & roadmap
+
+Deliberately out of scope for the current release:
+
+- Document comparison (Word / PDF) is a **read-only** extracted-text view; writing back is not supported;
+- Edit → Undo / Redo / Find, Check for updates and Shortcuts help are still placeholder menu items;
+- Remote comparison fetches **single files** into a temp folder — no remote directory browsing and no write-back;
+- Three-way merge offers side-by-side comparison but no one-click "accept this side into a result file";
+- Explicit FTPS requires the server to support STARTTLS correctly.
+
+Next up: the remaining edit commands, remote directory browsing and write-back, saving merge results, and richer diff filters.
+
+## License
+
+No LICENSE file is provided yet. Please contact the author via a repository issue if you want to use, fork or contribute to this project.

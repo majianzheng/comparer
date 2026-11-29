@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480" width="900" height="480" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Microsoft YaHei,sans-serif">
+  <rect width="900" height="480" fill="#f7f9fc"/>
+  <text x="32" y="42" font-size="21" font-weight="700" fill="#1f2937">Comparer · 架构</text>
+  <text x="32" y="65" font-size="12" fill="#6b7280">Vue 3 前端 · Tauri 2 壳 · Rust 比较内核</text>
+
+  <!-- Frontend -->
+  <rect x="32" y="95" width="250" height="320" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+  <rect x="32" y="95" width="250" height="36" rx="12" fill="#e0f2fe"/>
+  <text x="48" y="118" font-size="14" font-weight="700" fill="#0369a1">前端 · Vue 3 + TS</text>
+  <g font-size="12" fill="#334155">
+    <rect x="48" y="146" width="218" height="30" rx="6" fill="#f1f5f9"/><text x="60" y="166">Element Plus 组件 / 主题 / 中英文</text>
+    <rect x="48" y="184" width="218" height="30" rx="6" fill="#f1f5f9"/><text x="60" y="204">六种比较视图 · 虚拟滚动</text>
+    <rect x="48" y="222" width="218" height="30" rx="6" fill="#f1f5f9"/><text x="60" y="242">行内字符级高亮 · 空白可视化</text>
+    <rect x="48" y="260" width="218" height="30" rx="6" fill="#f1f5f9"/><text x="60" y="280">差异块导航 · 编辑与保存</text>
+    <rect x="48" y="298" width="218" height="30" rx="6" fill="#f1f5f9"/><text x="60" y="318">比较规则 / 过滤器设置</text>
+    <rect x="48" y="336" width="218" height="30" rx="6" fill="#f1f5f9"/><text x="60" y="356">FTP/SFTP/HTTP 连接对话框</text>
+    <rect x="48" y="374" width="218" height="30" rx="6" fill="#f1f5f9"/><text x="60" y="394">会话历史 / 文件选择</text>
+  </g>
+
+  <!-- IPC -->
+  <rect x="330" y="215" width="130" height="70" rx="10" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="395" y="243" font-size="14" font-weight="700" fill="#92400e" text-anchor="middle">Tauri IPC</text>
+  <text x="395" y="263" font-size="11" fill="#92400e" text-anchor="middle">invoke / command</text>
+  <path d="M282 250 L330 250" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M460 250 L508 250" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Rust -->
+  <rect x="508" y="95" width="360" height="320" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+  <rect x="508" y="95" width="360" height="36" rx="12" fill="#dcfce7"/>
+  <text x="524" y="118" font-size="14" font-weight="700" fill="#166534">Rust 内核 · src-tauri</text>
+  <g font-size="12" fill="#334155">
+    <rect x="524" y="146" width="328" height="30" rx="6" fill="#f8fafc"/><text x="536" y="166">textdiff · 编码探测 / 逐行比较 / 行内差异</text>
+    <rect x="524" y="184" width="328" height="30" rx="6" fill="#f8fafc"/><text x="536" y="204">table_diff / doctext · Excel · Word · PDF</text>
+    <rect x="524" y="222" width="328" height="30" rx="6" fill="#f8fafc"/><text x="536" y="242">hexdiff / imgdiff · 十六进制 · 图片差异</text>
+    <rect x="524" y="260" width="328" height="30" rx="6" fill="#f8fafc"/><text x="536" y="280">folder / merge · 目录递归 · 三向合并</text>
+    <rect x="524" y="298" width="328" height="30" rx="6" fill="#f8fafc"/><text x="536" y="318">remote · 六协议 / 六认证取回</text>
+    <rect x="524" y="336" width="328" height="30" rx="6" fill="#f8fafc"/><text x="536" y="356">detect / fsops / ipc / shellmenu</text>
+    <rect x="524" y="374" width="328" height="30" rx="6" fill="#f8fafc"/><text x="536" y="394">webview2 · 固定运行时与用户数据目录</text>
+  </g>
+
+  <rect x="32" y="440" width="836" height="26" rx="6" fill="#eef2ff"/>
+  <text x="44" y="458" font-size="11" fill="#3730a3">前端只负责呈现与交互，所有比较、编码识别和文件写入都在 Rust 侧完成；单实例 IPC 支持从资源管理器/命令行传入路径。</text>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#94a3b8"/>
+    </marker>
+  </defs>
+</svg>

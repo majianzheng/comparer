@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 430" width="900" height="430" font-family="ui-monospace,SFMono-Regular,Consolas,monospace">
+  <rect width="900" height="430" fill="#ffffff"/>
+  <rect x="0" y="0" width="900" height="34" fill="#f1f5f9"/>
+  <g font-family="-apple-system,Segoe UI,Microsoft YaHei,sans-serif" font-size="12" fill="#475569">
+    <text x="16" y="22" font-weight="700" fill="#1e293b">差异展示示意</text>
+    <text x="150" y="22">行内字符级高亮</text>
+    <text x="330" y="22">连续差异算一处</text>
+    <text x="510" y="22">空白字符可视化</text>
+    <text x="690" y="22">上一处 / 下一处</text>
+  </g>
+
+  <!-- left pane -->
+  <rect x="16" y="50" width="424" height="360" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <rect x="16" y="50" width="424" height="30" rx="8" fill="#e0f2fe"/>
+  <text x="28" y="70" font-size="12" fill="#0369a1" font-family="-apple-system,Segoe UI,sans-serif">left.rs　　UTF-8 · LF　　▣ 保存</text>
+  <g font-size="12" fill="#334155">
+    <text x="26" y="103" fill="#94a3b8">1</text><text x="60" y="103">// sample program</text>
+    <text x="26" y="127" fill="#94a3b8">2</text><text x="60" y="127">fn main() {</text>
+    <text x="26" y="151" fill="#94a3b8">3</text><text x="60" y="151">    let score = 78;</text>
+    <text x="26" y="175" fill="#94a3b8">4</text><text x="60" y="175">    println!("{}", score);</text>
+    <text x="26" y="199" fill="#94a3b8">5</text><text x="60" y="199">    let mut total = 0;</text>
+    <text x="26" y="223" fill="#94a3b8">6</text><text x="60" y="223">    total += score;</text>
+    <text x="26" y="247" fill="#94a3b8">7</text><text x="60" y="247">}</text>
+    <text x="26" y="300" fill="#94a3b8">·</text><text x="60" y="300" fill="#0369a1">空白标记：· 空格　→··· 制表符</text>
+    <text x="26" y="324" fill="#94a3b8">·</text><text x="60" y="324" fill="#0369a1">␍ CR　␊ LF　␍␊ CRLF（逐行区分）</text>
+  </g>
+  <rect x="20" y="136" width="416" height="24" fill="#fee2e2" opacity="0.75"/>
+  <rect x="20" y="184" width="416" height="24" fill="#fee2e2" opacity="0.55"/>
+  <rect x="146" y="139" width="20" height="18" fill="#fca5a5"/>
+  <rect x="192" y="187" width="76" height="18" fill="#fca5a5"/>
+
+  <!-- right pane -->
+  <rect x="460" y="50" width="424" height="360" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <rect x="460" y="50" width="424" height="30" rx="8" fill="#fef3c7"/>
+  <text x="472" y="70" font-size="12" fill="#92400e" font-family="-apple-system,Segoe UI,sans-serif">right.rs　　UTF-8 · CRLF　　▣ 保存（1 行未保存）</text>
+  <g font-size="12" fill="#334155">
+    <text x="470" y="103" fill="#94a3b8">1</text><text x="504" y="103">// sample program</text>
+    <text x="470" y="127" fill="#94a3b8">2</text><text x="504" y="127">fn main() {</text>
+    <text x="470" y="151" fill="#94a3b8">3</text><text x="504" y="151">    let score = 81;</text>
+    <text x="470" y="175" fill="#94a3b8">4</text><text x="504" y="175">    println!("{}", score);</text>
+    <text x="470" y="199" fill="#94a3b8">5</text><text x="504" y="199">    let mut total: u32 = 0;</text>
+    <text x="470" y="223" fill="#94a3b8">6</text><text x="504" y="223">    total += score;</text>
+    <text x="470" y="247" fill="#94a3b8">7</text><text x="504" y="247">}</text>
+    <text x="470" y="300" fill="#94a3b8">·</text><text x="504" y="300" fill="#166534">差异块整体高亮，计数按块不按行</text>
+    <text x="470" y="324" fill="#94a3b8">·</text><text x="504" y="324" fill="#166534">跳转自动带到横向差异位置</text>
+  </g>
+  <rect x="464" y="136" width="416" height="24" fill="#dcfce7" opacity="0.8"/>
+  <rect x="464" y="184" width="416" height="24" fill="#dcfce7" opacity="0.6"/>
+  <rect x="590" y="139" width="20" height="18" fill="#86efac"/>
+  <rect x="636" y="187" width="102" height="18" fill="#86efac"/>
+</svg>

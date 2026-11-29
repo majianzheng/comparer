@@ -1,0 +1,43 @@
+# ---- 依赖与构建产物 ----
+node_modules/
+dist/
+dist-ssr/
+build/
+out/
+src-tauri/target/
+src-tauri/target-*/
+src-tauri/gen/
+*.tsbuildinfo
+
+# ---- 锁文件（本项目不提交）----
+Cargo.lock
+**/Cargo.lock
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+bun.lockb
+
+# ---- WorkBuddy / 编辑器 / 系统 ----
+.workbuddy/
+.idea/
+.vscode/*
+!.vscode/*.json
+!.vscode/*.ps1
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 本地配置与日志 ----
+*.local
+.env
+.env.*
+*.log
+logs/
+
+# ---- 运行时数据与发布缓存 ----
+EBWebView/
+webview2/
+*.pdb
+*.bak
+*.tmp
+*.swp
