@@ -27,11 +27,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 仓库刻意不提交 package-lock.json，所以不能启用 setup-node 的 cache: npm
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: lts/*
-          cache: npm
+          node-version: '22'
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
