@@ -26,6 +26,14 @@ import sys
 import time
 from pathlib import Path
 
+# Windows runner 默认 stdout 是 cp1252，中文日志会直接 UnicodeEncodeError。
+# 强制 UTF-8 并把无法编码的字符替换掉，保证 CI 不因日志编码失败。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 ROOT = Path(__file__).resolve().parent.parent
 TAURI_DIR = ROOT / "src-tauri"
 DIST_DIR = ROOT / "dist"

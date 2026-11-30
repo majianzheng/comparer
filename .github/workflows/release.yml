@@ -9,6 +9,14 @@ on:
 permissions:
   contents: write
 
+# rust-toolchain.toml 固定了 Windows GNU 工具链，CI 里必须覆盖为 stable，
+# 否则 Linux/macOS 的 rustup/cargo 会因工具链名带目标三元组而报错。
+# PYTHONIOENCODING 避免 Windows runner 的 cp1252 控制台无法输出中文日志。
+env:
+  RUSTUP_TOOLCHAIN: stable
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: '1'
+
 jobs:
   build:
     name: build ${{ matrix.os }}
