@@ -20,6 +20,7 @@
 - [快速开始](#快速开始)
 - [使用说明](#使用说明)
 - [远程文件比较](#远程文件比较)
+- [命令行工具与 Agent Skill](#命令行工具与-agent-skill)
 - [技术架构](#技术架构)
 - [项目结构](#项目结构)
 - [已知限制与路线图](#已知限制与路线图)
@@ -103,7 +104,13 @@ python scripts/build.py --bundles dmg       # macOS 未签名 dmg（需在 macOS
 python scripts/build.py --target universal-apple-darwin --bundles dmg
 ```
 
-脚本会依次完成：前端构建 → Rust release 编译（带 `custom-protocol`）→ 校验前端资源已内嵌 → 按平台打包。Windows 默认产物为 `dist/Comparer_Setup_0.1.0.exe`；Linux / macOS 产物在 `src-tauri/target/<target>/release/bundle/` 下。
+脚本会依次完成：前端构建 → Rust release 编译（带 `custom-protocol`）→ 编译 `comparer-cli` → 校验前端资源已内嵌 → 按平台打包。本地 Windows 默认产物为 `dist/Comparer_Setup_0.1.0.exe`；CI 产物会按系统重命名：
+
+- `Comparer_<版本>_Windows_x64.msi`
+- `Comparer_<版本>_Linux_x64.deb`
+- `Comparer_<版本>_macOS_universal.dmg`
+
+每个安装包都包含桌面应用、`comparer-cli` 和 `skills/comparer/SKILL.md`。
 
 推送 `v*` tag 触发 CI 时，workflow 会用 tag 名自动同步 `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 与 README 中的版本号，产物名与 tag 保持一致。本地也可手动执行 `python scripts/sync_version.py 1.0.1`。
 
@@ -142,6 +149,21 @@ python scripts/build.py --target universal-apple-darwin --bundles dmg
 
 > **SFTP / SCP 的前提**：Windows 自带的 `curl.exe` 没有编入 SFTP。程序会按顺序寻找支持 SFTP 的 curl：程序目录 `remote\curl.exe` → Git for Windows 的 `mingw64\bin\curl.exe` → 系统 curl（校验协议列表）。若都找不到，会给出明确提示。FTP / FTPS / HTTP / HTTPS 用系统 curl 即可。
 
+## 命令行工具与 Agent Skill
+
+每个安装包都带有独立的 `comparer-cli`（Windows 为 `comparer-cli.exe`），面向脚本和 AI Agent。默认输出结构化 JSON，差异数量有上限，退出码有明确语义：
+
+```bash
+comparer-cli --help
+comparer-cli compare a.txt b.txt
+comparer-cli compare a.txt b.txt --ignore-whitespace --max-diffs 20 --max-chars 300
+comparer-cli detect a.txt b.csv config.yaml
+```
+
+退出码：`0` 相同、`1` 有差异、`2` 参数或运行错误。`compare` 的 JSON 包含 `status`、`hasDifferences`、`stats`、`diffs[]`；每条差异带 `kind`、`leftLine`、`rightLine`、`leftText`、`rightText`，并告诉你输出是否被 `truncated`。
+
+配套 Skill 位于安装包的 `skills/comparer/SKILL.md`，其中说明了如何定位可执行文件、如何调用 `compare` / `detect`、JSON 字段含义，以及推荐的 Agent 工作流。
+
 ## 技术架构
 
 ![架构图](docs/images/architecture.svg)
@@ -166,6 +188,9 @@ comparer/
 │   └── styles/              # 主题与比较视图样式
 ├── src-tauri/               # Rust 后端
 │   └── src/
+│       ├── cli.rs           # comparer-cli 命令解析与输出
+│       ├── bin/
+│       │   └── comparer-cli.rs  # CLI 入口
 │       ├── textdiff.rs      # 文本加载与差异算法
 │       ├── table_diff.rs    # Excel / CSV / TSV
 │       ├── folder.rs        # 目录比较
@@ -173,7 +198,8 @@ comparer/
 │       ├── doctext.rs       # Word / PDF 文本抽取
 │       ├── remote.rs        # FTP/FTPS/SFTP/SCP/HTTP(S) 取回
 │       └── merge.rs / detect.rs / fsops.rs / ipc.rs / shellmenu.rs
-├── scripts/                 # 构建、图标、右键菜单权限脚本
+├── scripts/                 # 构建、版本同步、图标、右键菜单权限脚本
+├── skills/comparer/         # Agent Skill（SKILL.md）
 ├── samples/                 # 演示用样本文件
 ├── docs/images/             # README 插图
 ├── README.md                # 中文文档（本文件）

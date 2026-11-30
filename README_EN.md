@@ -20,6 +20,7 @@
 - [Quick start](#quick-start)
 - [How to use](#how-to-use)
 - [Remote file comparison](#remote-file-comparison)
+- [CLI & Agent skill](#cli--agent-skill)
 - [Architecture](#architecture)
 - [Project layout](#project-layout)
 - [Known limitations & roadmap](#known-limitations--roadmap)
@@ -103,7 +104,13 @@ python scripts/build.py --bundles dmg       # Unsigned macOS dmg (must run on ma
 python scripts/build.py --target universal-apple-darwin --bundles dmg
 ```
 
-It builds the frontend, compiles Rust with `custom-protocol`, verifies that the assets are embedded, then packages for the host platform. Windows output: `dist/Comparer_Setup_0.1.0.exe`; Linux/macOS bundles are under `src-tauri/target/<target>/release/bundle/`.
+It builds the frontend, compiles Rust with `custom-protocol`, builds `comparer-cli`, verifies that the assets are embedded, then packages for the host platform. Local Windows output is `dist/Comparer_Setup_0.1.0.exe`; CI artifacts are renamed by OS:
+
+- `Comparer_<version>_Windows_x64.msi`
+- `Comparer_<version>_Linux_x64.deb`
+- `Comparer_<version>_macOS_universal.dmg`
+
+Every package contains the desktop app, `comparer-cli` and `skills/comparer/SKILL.md`.
 
 When CI is triggered by a `v*` tag, the workflow syncs the tag version into `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and the READMEs, so artifact names match the tag. You can also run `python scripts/sync_version.py 1.0.1` locally.
 
@@ -142,6 +149,21 @@ Credentials are passed to curl through stdin configuration — never on the comm
 
 > **SFTP / SCP prerequisite**: Windows' built-in `curl.exe` is compiled without SFTP. Comparer looks for an SFTP-capable curl in this order: `remote\curl.exe` next to the executable → Git for Windows' `mingw64\bin\curl.exe` → system curl (verified against its protocol list). If none supports SFTP, you get an actionable error. FTP / FTPS / HTTP / HTTPS work with the system curl.
 
+## CLI & Agent skill
+
+Every package ships a standalone `comparer-cli` (`comparer-cli.exe` on Windows) for scripts and AI agents. It defaults to structured JSON, caps diff payloads and uses semantic exit codes:
+
+```bash
+comparer-cli --help
+comparer-cli compare a.txt b.txt
+comparer-cli compare a.txt b.txt --ignore-whitespace --max-diffs 20 --max-chars 300
+comparer-cli detect a.txt b.csv config.yaml
+```
+
+Exit codes: `0` identical, `1` differences found, `2` argument/runtime error. The `compare` JSON includes `status`, `hasDifferences`, `stats` and `diffs[]`; each diff has `kind`, `leftLine`, `rightLine`, `leftText`, `rightText`, plus `truncated` to tell you if `--max-diffs` cut the list.
+
+The bundled skill at `skills/comparer/SKILL.md` explains how to locate the executable, call `compare` / `detect`, interpret the JSON fields and follow a recommended agent workflow.
+
 ## Architecture
 
 ![Architecture](docs/images/architecture.svg)
@@ -166,6 +188,9 @@ comparer/
 │   └── styles/              # Theme and comparison styles
 ├── src-tauri/               # Rust backend
 │   └── src/
+│       ├── cli.rs           # comparer-cli parsing and output
+│       ├── bin/
+│       │   └── comparer-cli.rs  # CLI entry point
 │       ├── textdiff.rs      # Text loading and diff engine
 │       ├── table_diff.rs    # Excel / CSV / TSV
 │       ├── folder.rs        # Directory comparison
@@ -173,7 +198,8 @@ comparer/
 │       ├── doctext.rs       # Word / PDF text extraction
 │       ├── remote.rs        # FTP/FTPS/SFTP/SCP/HTTP(S) fetch
 │       └── merge.rs / detect.rs / fsops.rs / ipc.rs / shellmenu.rs
-├── scripts/                 # Build, icons and shell-menu ACL scripts
+├── scripts/                 # Build, version sync, icons and shell-menu ACL scripts
+├── skills/comparer/         # Agent skill (SKILL.md)
 ├── samples/                 # Sample files for demos
 ├── docs/images/             # README illustrations
 ├── README.md                # 中文文档

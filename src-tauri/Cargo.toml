@@ -19,7 +19,16 @@ custom-protocol = ["tauri/custom-protocol"]
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[[bin]]
+name = "comparer"
+path = "src/main.rs"
+
+[[bin]]
+name = "comparer-cli"
+path = "src/bin/comparer-cli.rs"
+
 [dependencies]
+clap = { version = "4", features = ["derive"] }
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"

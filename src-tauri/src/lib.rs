@@ -1,3 +1,4 @@
+pub mod cli;
 mod detect;
 mod doctext;
 mod folder;

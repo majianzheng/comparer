@@ -6,6 +6,8 @@
   - Linux  ：deb + AppImage
   - macOS  ：未签名 .dmg
 
+所有包都会带上 comparer-cli 和 skills/comparer/SKILL.md。
+
 示例：
   python scripts/build.py
   python scripts/build.py --no-package
@@ -40,6 +42,7 @@ DIST_DIR = ROOT / "dist"
 STAGE_DIR = ROOT / "build" / "staging"
 IS_WINDOWS = platform.system() == "Windows"
 BIN_NAME = "comparer.exe" if IS_WINDOWS else "comparer"
+CLI_BIN_NAME = "comparer-cli.exe" if IS_WINDOWS else "comparer-cli"
 
 
 def fail(message: str) -> "NoReturn":  # type: ignore[name-defined]
@@ -98,6 +101,45 @@ def find_binary(target: str | None) -> Path:
     fail(f"未生成 {candidates[0]}")
 
 
+def find_cli_binary(target: str | None) -> Path:
+    override = os.environ.get("CARGO_TARGET_DIR")
+    base = Path(override) if override else TAURI_DIR / "target"
+    candidates = [base / target / "release" / CLI_BIN_NAME] if target else []
+    candidates.append(base / "release" / CLI_BIN_NAME)
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    fail(f"未生成 {candidates[0]}")
+
+
+def build_cli(args: argparse.Namespace) -> Path:
+    step(f"编译 CLI（{CLI_BIN_NAME}）")
+    cmd = ["cargo", "build", "--release", "--bin", "comparer-cli"]
+    if args.target:
+        cmd += ["--target", args.target]
+    checked(cmd, cwd=TAURI_DIR)
+    return find_cli_binary(args.target or None)
+
+
+def tauri_config_override(args: argparse.Namespace, cli_binary: Path) -> str:
+    # bundle.resources 的路径相对于 src-tauri/tauri.conf.json 解析。
+    try:
+        cli_source = cli_binary.relative_to(TAURI_DIR).as_posix()
+    except ValueError:
+        cli_source = cli_binary.as_posix()
+    resources = {
+        "../skills/comparer": "skills/comparer",
+        cli_source: CLI_BIN_NAME,
+    }
+    return json.dumps(
+        {
+            "build": {"beforeBuildCommand": ""},
+            "bundle": {"resources": resources},
+        },
+        ensure_ascii=False,
+    )
+
+
 def verify_embedded(binary: Path) -> str:
     step("校验二进制已内嵌本次前端资源")
     assets = sorted((DIST_DIR / "assets").glob("index-*.js"))
@@ -130,12 +172,17 @@ def package_with_tauri(args: argparse.Namespace, bundles: list[str], conf_json: 
     checked(cmd)
 
 
-def package_windows_packer(args: argparse.Namespace, ver: str, binary: Path) -> None:
+def package_windows_packer(args: argparse.Namespace, ver: str, binary: Path, cli_binary: Path) -> None:
     step("组装安装目录")
     if STAGE_DIR.exists():
         shutil.rmtree(STAGE_DIR)
     STAGE_DIR.mkdir(parents=True, exist_ok=True)
     shutil.copy2(binary, STAGE_DIR / "comparer.exe")
+    shutil.copy2(cli_binary, STAGE_DIR / "comparer-cli.exe")
+    skill_src = ROOT / "skills" / "comparer"
+    if not skill_src.is_dir():
+        fail(f"缺少 skill 目录：{skill_src}")
+    shutil.copytree(skill_src, STAGE_DIR / "skills" / "comparer", dirs_exist_ok=True)
 
     loader = TAURI_DIR / "target" / "release" / "WebView2Loader.dll"
     if not loader.is_file():
@@ -156,6 +203,8 @@ def package_windows_packer(args: argparse.Namespace, ver: str, binary: Path) -> 
         "=================",
         "",
         "comparer.exe          主程序（前端已内嵌，无需额外资源）",
+        "comparer-cli.exe      命令行工具（面向脚本 / AI Agent，--help 查看用法）",
+        "skills\\comparer\\      Agent Skill（SKILL.md）",
         "WebView2Loader.dll    WebView2 加载器（必须与 exe 同目录，缺失会闪退）",
         "EBWebView\\            WebView2 用户数据目录（首次运行自动创建，随程序目录走）",
         "",
@@ -220,7 +269,7 @@ def main() -> None:
         "--bundles",
         nargs="+",
         default=[],
-        help="Tauri 打包类型，如 dmg / deb appimage / nsis",
+        help="Tauri 打包类型，如 dmg / deb / msi",
     )
     args = parser.parse_args()
 
@@ -250,23 +299,25 @@ def main() -> None:
         checked(cmd, cwd=TAURI_DIR)
         binary = find_binary(args.target or None)
         verify_embedded(binary)
-        print(f"\n完成 · 产物: {binary} · {time.time() - started:.1f}s")
+        cli_binary = build_cli(args)
+        print(f"\n完成 · 产物: {binary}, {cli_binary} · {time.time() - started:.1f}s")
         return
 
-    # tauri build 会自行执行 beforeBuildCommand；这里用 config 覆盖避免重复构建前端
-    conf_json = json.dumps({"build": {"beforeBuildCommand": ""}}, ensure_ascii=False)
+    # 先构建 CLI，Tauri bundle.resources 需要把它和 skill 一起打进安装包
+    cli_binary = build_cli(args)
+    conf_json = tauri_config_override(args, cli_binary)
 
     if IS_WINDOWS and not args.tauri:
         step("编译 Rust（release + custom-protocol）")
         checked(["cargo", "build", "--release", "--features", "custom-protocol"], cwd=TAURI_DIR)
         binary = find_binary(None)
         verify_embedded(binary)
-        package_windows_packer(args, ver, binary)
+        package_windows_packer(args, ver, binary, cli_binary)
     else:
         if not IS_WINDOWS and args.with_runtime:
             print("  提示：--with-runtime 仅 Windows 有效，已忽略", file=sys.stderr)
         bundles = args.bundles or (
-            ["dmg"] if platform.system() == "Darwin" else ["deb", "appimage"]
+            ["dmg"] if platform.system() == "Darwin" else ["deb"]
         )
         package_with_tauri(args, bundles, conf_json)
 
