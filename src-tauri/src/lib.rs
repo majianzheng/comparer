@@ -271,26 +271,38 @@ struct ShellMenuStatus {
     registered_exe: Option<String>,
 }
 
+fn current_exe_path() -> String {
+    std::env::current_exe()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default()
+}
+
+#[cfg(windows)]
 #[tauri::command]
 fn shell_menu_status() -> ShellMenuStatus {
-    let exe = webview2::exe_dir().join("comparer.exe");
-    let current = std::env::current_exe()
-        .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_else(|_| exe.to_string_lossy().to_string());
     ShellMenuStatus {
         registered: shellmenu::is_registered(),
-        current_exe: current,
+        current_exe: current_exe_path(),
         registered_exe: shellmenu::registered_exe(),
     }
 }
 
+#[cfg(not(windows))]
+#[tauri::command]
+fn shell_menu_status() -> ShellMenuStatus {
+    ShellMenuStatus {
+        registered: false,
+        current_exe: current_exe_path(),
+        registered_exe: None,
+    }
+}
+
+#[cfg(windows)]
 #[tauri::command]
 async fn shell_menu_set(enable: bool) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if enable {
-            let exe = std::env::current_exe()
-                .map(|p| p.to_string_lossy().to_string())
-                .map_err(|e| e.to_string())?;
+            let exe = current_exe_path();
             shellmenu::register(&exe)?;
         } else {
             shellmenu::unregister()?;
@@ -299,6 +311,12 @@ async fn shell_menu_set(enable: bool) -> Result<bool, String> {
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+async fn shell_menu_set(_enable: bool) -> Result<bool, String> {
+    Err("资源管理器右键菜单仅 Windows 支持".into())
 }
 
 #[tauri::command]
@@ -375,6 +393,7 @@ pub fn run() {
     // 必须在任何窗口创建之前：决定用随包固定版运行时还是系统 WebView2
     let exe_dir = webview2::exe_dir();
     let runtime = webview2::setup_fixed_runtime(&exe_dir);
+    #[cfg(windows)]
     let data_dir = webview2::data_dir(&exe_dir);
 
     tauri::Builder::default()
@@ -397,14 +416,18 @@ pub fn run() {
                 .first()
                 .cloned()
                 .ok_or("tauri.conf.json 缺少窗口配置")?;
-            let win = tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?
+            let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?;
+            #[cfg(windows)]
+            {
                 // 传 exe 目录本身：WebView2 会在其下创建 EBWebView（不要自己再拼一层）
-                .data_directory(data_dir.clone())
-                .build()?;
+                builder = builder.data_directory(data_dir.clone());
+            }
+            let win = builder.build()?;
             let _ = win.set_title("Comparer");
             if let Some(dir) = &runtime {
                 eprintln!("[webview2] 随包运行时: {}", dir.display());
             }
+            #[cfg(windows)]
             eprintln!("[webview2] 用户数据目录: {}\\EBWebView", data_dir.display());
             Ok(())
         })

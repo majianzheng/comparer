@@ -125,15 +125,27 @@ fn safe_name(path: &str) -> String {
 fn curl_program(scheme: &str) -> Result<String, String> {
     let ssh = scheme == "sftp" || scheme == "scp";
     let mut candidates: Vec<String> = Vec::new();
-    let bundled = crate::webview2::exe_dir().join("remote").join("curl.exe");
-    if bundled.is_file() {
-        candidates.push(bundled.to_string_lossy().to_string());
+
+    #[cfg(windows)]
+    {
+        let bundled = crate::webview2::exe_dir().join("remote").join("curl.exe");
+        if bundled.is_file() {
+            candidates.push(bundled.to_string_lossy().to_string());
+        }
+        if ssh {
+            candidates.push(r"C:/Program Files/Git/mingw64/bin/curl.exe".into());
+            candidates.push(r"C:/Program Files/Git/usr/bin/curl.exe".into());
+        }
+        candidates.push(r"C:/Windows/System32/curl.exe".into());
     }
-    if ssh {
-        candidates.push(r"C:/Program Files/Git/mingw64/bin/curl.exe".into());
-        candidates.push(r"C:/Program Files/Git/usr/bin/curl.exe".into());
+
+    #[cfg(not(windows))]
+    {
+        let bundled = crate::webview2::exe_dir().join("remote").join("curl");
+        if bundled.is_file() {
+            candidates.push(bundled.to_string_lossy().to_string());
+        }
     }
-    candidates.push(r"C:/Windows/System32/curl.exe".into());
     candidates.push("curl".into());
 
     for candidate in candidates {
@@ -150,11 +162,25 @@ fn curl_program(scheme: &str) -> Result<String, String> {
         return Ok(candidate);
     }
 
-    Err(if ssh {
+    Err(curl_missing_hint(ssh))
+}
+
+#[cfg(windows)]
+fn curl_missing_hint(ssh: bool) -> String {
+    if ssh {
         "没找到支持 SFTP/SCP 的 curl。请安装 Git for Windows，或把完整版 curl.exe 放到程序目录的 remote/ 下。".into()
     } else {
         "没找到 curl.exe".into()
-    })
+    }
+}
+
+#[cfg(not(windows))]
+fn curl_missing_hint(ssh: bool) -> String {
+    if ssh {
+        "没找到支持 SFTP/SCP 的 curl。请安装 curl + libssh2，或把完整版 curl 放到程序目录的 remote/ 下。".into()
+    } else {
+        "没找到 curl".into()
+    }
 }
 
 /// 按认证方式生成 curl 配置片段。凭据统一走 stdin。

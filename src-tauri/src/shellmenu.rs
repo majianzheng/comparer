@@ -1,3 +1,5 @@
+#![cfg(windows)]
+
 //! Windows 资源管理器右键菜单注册（HKCU，无需管理员）。
 //!
 //! 注册三个命令式 verb：

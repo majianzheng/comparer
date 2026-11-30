@@ -93,16 +93,21 @@ npm run app:dev    # Launch the Tauri desktop app
 
 ### Release build
 
+Use the cross-platform Python script (the old `scripts/build.ps1` has been removed):
+
 ```bash
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1
+python scripts/build.py                     # Windows: packer installer; Linux: deb + AppImage; macOS: unsigned dmg
+python scripts/build.py --no-package        # Compile the binary only
+python scripts/build.py --tauri             # Use Tauri NSIS on Windows instead
+python scripts/build.py --bundles dmg       # Unsigned macOS dmg (must run on macOS)
+python scripts/build.py --target universal-apple-darwin --bundles dmg
 ```
 
-The script builds the frontend, compiles the Rust release binary with `custom-protocol`, verifies that the frontend assets are embedded, assembles the install directory and creates a setup package with packer. Outputs:
+It builds the frontend, compiles Rust with `custom-protocol`, verifies that the assets are embedded, then packages for the host platform. Windows output: `dist/Comparer_Setup_0.1.0.exe`; Linux/macOS bundles are under `src-tauri/target/<target>/release/bundle/`.
 
-- Installer: `dist/Comparer_Setup_0.1.0.exe`
-- Portable directory: `build/staging`
-
-> If security software on your machine locks files under `target`, see the project notes for the workaround: set `RUSTC_STAGE=1` to skip the `proc-macro2` build probe.
+> **An unsigned macOS `.dmg` cannot be built on this Windows machine**: even unsigned, Tauri needs the macOS SDK and bundling tools. Use the `macos-latest` runner in GitHub Actions (see `.github/workflows/release.yml`) or run the command on a real Mac.
+>
+> If security software locks files under `target`, set `RUSTC_STAGE=1` to skip the `proc-macro2` build probe.
 
 ## How to use
 

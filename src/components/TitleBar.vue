@@ -5,7 +5,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useSettings } from '@/stores/settings'
 import logo from '@/assets/logo.png'
 
-const props = defineProps<{ maximized: boolean }>()
+const props = defineProps<{ maximized: boolean; shellMenuAvailable?: boolean }>()
 const emit = defineEmits<{ (e: 'command', cmd: string, payload?: any): void }>()
 const { t } = useI18n()
 const settings = useSettings()
@@ -123,7 +123,13 @@ const menus = computed<MenuGroup[]>(() => [
     mnemonic: 'T',
     items: [
       { cmd: 'settings', label: t('menu.settings'), icon: 'Setting', shortcut: 'Ctrl+,' },
-      { cmd: 'shell-menu', label: t('menu.shellMenu'), icon: 'Menu', active: shellOn.value },
+      {
+        cmd: 'shell-menu',
+        label: t('menu.shellMenu'),
+        icon: 'Menu',
+        active: shellOn.value,
+        disabled: props.shellMenuAvailable === false
+      },
       { divider: true },
       { cmd: 'remote', label: t('menu.remote'), icon: 'Connection' },
       { cmd: 'rules', label: t('menu.rules'), icon: 'SetUp' },

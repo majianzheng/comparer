@@ -8,6 +8,8 @@ src-tauri/target/
 src-tauri/target-*/
 src-tauri/gen/
 *.tsbuildinfo
+__pycache__/
+*.py[cod]
 
 # ---- 锁文件（本项目不提交）----
 Cargo.lock
@@ -33,6 +35,9 @@ desktop.ini
 .env.*
 *.log
 logs/
+
+# ---- 已退役的构建脚本 ----
+scripts/build.ps1
 
 # ---- 运行时数据与发布缓存 ----
 EBWebView/

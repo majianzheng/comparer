@@ -46,6 +46,7 @@ const history = useHistory()
 const bus = useBus()
 
 const isMaximized = ref(false)
+const isWindows = ref(true)
 const dragging = ref(false)
 const showAbout = ref(false)
 const showSettings = ref(false)
@@ -79,6 +80,12 @@ let unlistenCli: (() => void) | undefined
 onMounted(async () => {
   sessions.ensureHome()
   history.load()
+  try {
+    meta.value = await appMeta()
+    isWindows.value = meta.value.platform === 'windows'
+  } catch {
+    /* 浏览器预览：保持默认 */
+  }
   isMaximized.value = await win.isMaximized()
 
   unlistenResize = await win.onResized(async () => {
@@ -439,7 +446,7 @@ const folderDefaults: FolderOptions = {
     <div v-for="h in handles" :key="h.dir" :class="h.cls" @mousedown="startResize($event, h.dir)" />
 
     <div class="app-shell">
-      <TitleBar :maximized="isMaximized" @command="onCommand" />
+      <TitleBar :maximized="isMaximized" :shell-menu-available="isWindows" @command="onCommand" />
 
       <TabBar @close="closeSession" @command="onCommand" @new="onCommand" />
 
@@ -516,12 +523,14 @@ const folderDefaults: FolderOptions = {
           <span>{{ t('menu.syntax') }}</span>
           <el-switch :model-value="settings.syntax" @update:model-value="settings.setSyntax($event as boolean)" />
         </div>
-        <div class="set-group">{{ t('settings.integration') }}</div>
-        <div class="set-row">
-          <span>{{ t('settings.shellMenu') }}</span>
-          <el-switch :model-value="settings.shellMenuRegistered" @update:model-value="toggleShellMenu" />
-        </div>
-        <div class="set-hint">{{ t('settings.shellMenuHint') }}</div>
+        <template v-if="isWindows">
+          <div class="set-group">{{ t('settings.integration') }}</div>
+          <div class="set-row">
+            <span>{{ t('settings.shellMenu') }}</span>
+            <el-switch :model-value="settings.shellMenuRegistered" @update:model-value="toggleShellMenu" />
+          </div>
+          <div class="set-hint">{{ t('settings.shellMenuHint') }}</div>
+        </template>
       </div>
     </el-dialog>
   </div>

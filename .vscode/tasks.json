@@ -65,18 +65,10 @@
     },
     {
       "label": "release: build",
-      "detail": "scripts/build.ps1 -NoPackage：vite build + cargo build --features custom-protocol",
+      "detail": "scripts/build.py --no-package：vite build + cargo build --features custom-protocol",
       "type": "shell",
-      "command": "powershell.exe",
-      "args": [
-        "-NoLogo",
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "${workspaceFolder}/scripts/build.ps1",
-        "-NoPackage"
-      ],
+      "command": "python",
+      "args": ["scripts/build.py", "--no-package"],
       "options": { "cwd": "${workspaceFolder}" },
       "group": "build",
       "problemMatcher": [],
@@ -84,17 +76,10 @@
     },
     {
       "label": "release: package",
-      "detail": "scripts/build.ps1：编译 + 组装 + packer 出安装包",
+      "detail": "scripts/build.py：编译 + 按平台打包（Windows 默认 packer）",
       "type": "shell",
-      "command": "powershell.exe",
-      "args": [
-        "-NoLogo",
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "${workspaceFolder}/scripts/build.ps1"
-      ],
+      "command": "python",
+      "args": ["scripts/build.py"],
       "options": { "cwd": "${workspaceFolder}" },
       "group": "build",
       "problemMatcher": [],

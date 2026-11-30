@@ -93,16 +93,21 @@ npm run app:dev    # 启动 Tauri 桌面应用
 
 ### 构建发布版
 
+统一使用跨平台的 Python 脚本（原 `scripts/build.ps1` 已移除）：
+
 ```bash
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1
+python scripts/build.py                     # Windows: packer 安装包；Linux: deb + AppImage；macOS: 未签名 dmg
+python scripts/build.py --no-package        # 只编译二进制
+python scripts/build.py --tauri             # Windows 改用 Tauri NSIS
+python scripts/build.py --bundles dmg       # macOS 未签名 dmg（需在 macOS 上运行）
+python scripts/build.py --target universal-apple-darwin --bundles dmg
 ```
 
-脚本会依次完成：前端构建 → Rust release 编译（带 `custom-protocol`）→ 校验前端资源已内嵌 → 组装安装目录 → 用 packer 生成安装包。产物：
+脚本会依次完成：前端构建 → Rust release 编译（带 `custom-protocol`）→ 校验前端资源已内嵌 → 按平台打包。Windows 默认产物为 `dist/Comparer_Setup_0.1.0.exe`；Linux / macOS 产物在 `src-tauri/target/<target>/release/bundle/` 下。
 
-- 安装包：`dist/Comparer_Setup_0.1.0.exe`
-- 免安装目录：`build/staging`
-
-> 若机器上安全软件锁住了 `target` 下的锁文件，构建可参考项目笔记中的处理方式：设置 `RUSTC_STAGE=1` 跳过 `proc-macro2` 的构建探针。
+> **macOS 不能在这台 Windows 上直接编出 `.dmg`**：即使不签名，Tauri 仍需要 macOS 的 SDK 与打包工具。请使用 GitHub Actions 的 `macos-latest` runner（见 `.github/workflows/release.yml`），或在真实 Mac 上运行上面的命令。
+>
+> 若安全软件锁住了 `target` 下的锁文件，可设置 `RUSTC_STAGE=1` 跳过 `proc-macro2` 的构建探针。
 
 ## 使用说明
 
