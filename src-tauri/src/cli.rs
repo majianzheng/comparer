@@ -328,3 +328,107 @@ pub fn run() -> i32 {
         }
     }
 }
+
+#[cfg(test)]
+mod unit_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn fixture(rel: &str) -> String {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("samples/tests")
+            .join(rel)
+            .to_string_lossy()
+            .to_string()
+    }
+
+    #[test]
+    fn truncate_chars_respects_limit() {
+        assert_eq!(truncate_chars("abcdef", 0), "abcdef");
+        assert_eq!(truncate_chars("abcdef", 3), "abc…");
+        assert_eq!(truncate_chars("中文abc", 3), "中文a…");
+    }
+
+    #[test]
+    fn line_at_returns_null_for_missing_line() {
+        let lines = vec!["a".into(), "b".into()];
+        assert_eq!(line_at(&lines, Some(2), 10), json!("b"));
+        assert_eq!(line_at(&lines, Some(9), 10), serde_json::Value::Null);
+        assert_eq!(line_at(&lines, None, 10), serde_json::Value::Null);
+    }
+
+    #[test]
+    fn ensure_text_like_allows_text_csv_tsv() {
+        let mut info = detect::info(&fixture("text/left.txt")).unwrap();
+        assert!(ensure_text_like(&fixture("text/left.txt"), &info).is_ok());
+
+        info.kind = "table".into();
+        assert!(ensure_text_like(&fixture("table/left.csv"), &info).is_ok());
+        assert!(ensure_text_like(&fixture("table/semicolon.csv"), &info).is_ok());
+    }
+
+    #[test]
+    fn ensure_text_like_rejects_binary() {
+        let info = detect::info(&fixture("detect/image.dat")).unwrap();
+        let err = ensure_text_like(&fixture("detect/image.dat"), &info).unwrap_err();
+        assert!(err.contains("只支持文本类文件"));
+    }
+
+    #[test]
+    fn compare_fixture_returns_bounded_json() {
+        let (value, different) = compare(
+            &fixture("text/left.txt"),
+            &fixture("text/right.txt"),
+            2,
+            20,
+            false,
+            false,
+            false,
+        )
+        .unwrap();
+        assert!(different);
+        assert_eq!(value["status"], "different");
+        assert_eq!(value["returnedDiffs"], 2);
+        assert_eq!(value["truncated"], true);
+        let diffs = value["diffs"].as_array().unwrap();
+        assert_eq!(diffs.len(), 2);
+        assert!(diffs[0].get("leftText").is_some());
+    }
+
+    #[test]
+    fn compare_fixture_no_text_omits_content() {
+        let (value, _) = compare(
+            &fixture("text/left.txt"),
+            &fixture("text/right.txt"),
+            0,
+            0,
+            true,
+            false,
+            false,
+        )
+        .unwrap();
+        let diffs = value["diffs"].as_array().unwrap();
+        assert!(!diffs.is_empty());
+        assert!(diffs.iter().all(|d| d.get("leftText").is_none()));
+        assert_eq!(value["truncated"], false);
+    }
+
+    #[test]
+    fn compare_identical_fixture_has_no_differences() {
+        let (value, different) = compare(
+            &fixture("text/left.txt"),
+            &fixture("text/left.txt"),
+            50,
+            500,
+            false,
+            false,
+            false,
+        )
+        .unwrap();
+        assert!(!different);
+        assert_eq!(value["status"], "identical");
+        assert_eq!(value["diffCount"], 0);
+    }
+}

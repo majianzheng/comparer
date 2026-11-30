@@ -23,6 +23,7 @@
 - [命令行工具与 Agent Skill](#命令行工具与-agent-skill)
 - [技术架构](#技术架构)
 - [项目结构](#项目结构)
+- [测试](#测试)
 - [已知限制与路线图](#已知限制与路线图)
 - [许可证](#许可证)
 
@@ -200,11 +201,26 @@ comparer/
 │       └── merge.rs / detect.rs / fsops.rs / ipc.rs / shellmenu.rs
 ├── scripts/                 # 构建、版本同步、图标、右键菜单权限脚本
 ├── skills/comparer/         # Agent Skill（SKILL.md）
-├── samples/                 # 演示用样本文件
+├── samples/                 # 演示与单元测试用样本文件
+├── tests/                   # Python 构建辅助脚本测试
 ├── docs/images/             # README 插图
 ├── README.md                # 中文文档（本文件）
 └── README_EN.md             # English documentation
 ```
+
+## 测试
+
+单元测试覆盖比较内核、编码与行尾、目录过滤、表格、十六进制、图片、类型检测、三向合并、同步回写、CLI 输出与远程认证配置，并使用 `samples/tests/` 下的固定样例文件保证结果可重复。
+
+```bash
+# Rust 内核与 CLI（66 个测试）
+cd src-tauri && cargo test --lib
+
+# 构建脚本辅助测试（版本同步）
+python -m unittest discover -s tests -v
+```
+
+GitHub Actions 在每次 release 构建前都会运行这两组测试。
 
 ## 已知限制与路线图
 

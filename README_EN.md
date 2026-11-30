@@ -23,6 +23,7 @@
 - [CLI & Agent skill](#cli--agent-skill)
 - [Architecture](#architecture)
 - [Project layout](#project-layout)
+- [Tests](#tests)
 - [Known limitations & roadmap](#known-limitations--roadmap)
 - [License](#license)
 
@@ -200,11 +201,26 @@ comparer/
 │       └── merge.rs / detect.rs / fsops.rs / ipc.rs / shellmenu.rs
 ├── scripts/                 # Build, version sync, icons and shell-menu ACL scripts
 ├── skills/comparer/         # Agent skill (SKILL.md)
-├── samples/                 # Sample files for demos
+├── samples/                 # Demo and unit-test fixtures
+├── tests/                   # Python build-helper tests
 ├── docs/images/             # README illustrations
 ├── README.md                # 中文文档
 └── README_EN.md             # This file
 ```
+
+## Tests
+
+Unit tests cover the comparison engine, encodings and line endings, folder filters, tables, hex, images, type detection, three-way merge, sync-back writes, CLI output and remote authentication config. Fixed fixtures live under `samples/tests/` so results stay deterministic.
+
+```bash
+# Rust engine and CLI (66 tests)
+cd src-tauri && cargo test --lib
+
+# Build helper scripts (version sync)
+python -m unittest discover -s tests -v
+```
+
+GitHub Actions runs both suites before every release build.
 
 ## Known limitations & roadmap
 

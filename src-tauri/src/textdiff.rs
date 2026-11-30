@@ -845,3 +845,57 @@ pub fn save_lines(req: &SaveRequest) -> Result<SaveResult, String> {
     })
 }
 
+
+#[cfg(test)]
+mod unit_tests {
+    use super::*;
+
+    #[test]
+    fn normalize_collapses_whitespace_when_requested() {
+        let strict = TextOptions::default();
+        assert_eq!(normalize("Alpha   Beta", &strict), "Alpha   Beta");
+
+        let opts = TextOptions {
+            ignore_whitespace: true,
+            ignore_case: true,
+        };
+        assert_eq!(normalize("Alpha   Beta", &opts), "alpha beta");
+        assert_eq!(normalize("第二行   内容", &opts), "第二行 内容");
+    }
+
+    #[test]
+    fn inline_spans_points_at_changed_characters() {
+        let (ls, rs) = inline_spans("value = 78;", "value = 81;");
+        assert_eq!(ls.len(), 1);
+        assert_eq!(rs.len(), 1);
+        let left_text: String = "value = 78;".chars().skip(ls[0].s as usize).take((ls[0].e - ls[0].s) as usize).collect();
+        let right_text: String = "value = 81;".chars().skip(rs[0].s as usize).take((rs[0].e - rs[0].s) as usize).collect();
+        assert_eq!(left_text, "7");
+        assert_eq!(right_text, "1");
+    }
+
+    #[test]
+    fn inline_spans_handles_cjk_width_without_panicking() {
+        let (ls, rs) = inline_spans("中文=A", "中文=B");
+        assert_eq!(ls.len(), 1);
+        assert_eq!(rs.len(), 1);
+        let left_text: String = "中文=A".chars().skip(ls[0].s as usize).take((ls[0].e - ls[0].s) as usize).collect();
+        let right_text: String = "中文=B".chars().skip(rs[0].s as usize).take((rs[0].e - rs[0].s) as usize).collect();
+        assert_eq!(left_text, "A");
+        assert_eq!(right_text, "B");
+    }
+
+    #[test]
+    fn pack_rows_keeps_only_differences_and_total() {
+        let rows = vec![
+            DiffRow { l: Some(1), r: Some(1), k: RowKind::Equal, ls: vec![], rs: vec![], ws_only: false },
+            DiffRow { l: Some(2), r: None, k: RowKind::Delete, ls: vec![], rs: vec![], ws_only: false },
+            DiffRow { l: None, r: Some(2), k: RowKind::Insert, ls: vec![], rs: vec![], ws_only: false },
+        ];
+        let (total, packed) = pack_rows(rows);
+        assert_eq!(total, 3);
+        assert_eq!(packed.len(), 2);
+        assert_eq!(packed[0].idx, 1);
+        assert_eq!(packed[1].idx, 2);
+    }
+}

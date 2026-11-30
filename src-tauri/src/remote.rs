@@ -350,3 +350,117 @@ pub fn fetch(req: &RemoteRequest) -> Result<RemoteFile, String> {
         size: meta.len(),
     })
 }
+
+#[cfg(test)]
+mod unit_tests {
+    use super::*;
+
+    fn req(auth: &str) -> RemoteRequest {
+        RemoteRequest {
+            scheme: "sftp".into(),
+            host: "example.com".into(),
+            port: 22,
+            path: "/data/a b.txt".into(),
+            auth: auth.into(),
+            user: String::new(),
+            password: String::new(),
+            key: String::new(),
+            passphrase: String::new(),
+            cert: String::new(),
+            cert_key: String::new(),
+            token: String::new(),
+            explicit_tls: false,
+        }
+    }
+
+    #[test]
+    fn curl_escape_quotes_backslashes_and_newlines() {
+        assert_eq!(curl_escape("a\"b\\c\nd\re"), "a\\\"b\\\\cde");
+    }
+
+    #[test]
+    fn default_ports_match_protocols() {
+        assert_eq!(default_port("ftp"), 21);
+        assert_eq!(default_port("ftps"), 990);
+        assert_eq!(default_port("sftp"), 22);
+        assert_eq!(default_port("scp"), 22);
+        assert_eq!(default_port("http"), 80);
+        assert_eq!(default_port("https"), 443);
+    }
+
+    #[test]
+    fn safe_name_strips_directory_and_odd_characters() {
+        assert_eq!(safe_name("/a/b/my:file?.txt"), "my_file_.txt");
+        assert_eq!(safe_name(""), "remote.dat");
+    }
+
+    #[test]
+    fn password_auth_writes_user_and_password() {
+        let mut r = req("password");
+        r.user = "alice".into();
+        r.password = "s:ecret".into();
+        let mut out = String::new();
+        auth_config(&r, "sftp", &mut out).unwrap();
+        assert_eq!(out, "user = \"alice:s:ecret\"\n");
+    }
+
+    #[test]
+    fn key_auth_writes_key_and_passphrase() {
+        let mut r = req("key");
+        r.user = "alice".into();
+        r.key = "C:/keys/id_rsa".into();
+        r.passphrase = "pa\"ss".into();
+        let mut out = String::new();
+        auth_config(&r, "sftp", &mut out).unwrap();
+        assert!(out.contains("user = \"alice\"\n"));
+        assert!(out.contains("key = \"C:/keys/id_rsa\"\n"));
+        assert!(out.contains("pass = \"pa\\\"ss\"\n"));
+    }
+
+    #[test]
+    fn agent_auth_writes_only_user() {
+        let mut r = req("agent");
+        r.user = "alice".into();
+        let mut out = String::new();
+        auth_config(&r, "sftp", &mut out).unwrap();
+        assert_eq!(out, "user = \"alice\"\n");
+    }
+
+    #[test]
+    fn bearer_auth_writes_authorization_header() {
+        let mut r = req("bearer");
+        r.scheme = "https".into();
+        r.token = "tok".into();
+        let mut out = String::new();
+        auth_config(&r, "https", &mut out).unwrap();
+        assert_eq!(out, "header = \"Authorization: Bearer tok\"\n");
+    }
+
+    #[test]
+    fn cert_auth_writes_certificate_paths() {
+        let mut r = req("cert");
+        r.scheme = "ftps".into();
+        r.cert = "C:/certs/client.pem".into();
+        r.cert_key = "C:/certs/client.key".into();
+        r.password = "pass".into();
+        let mut out = String::new();
+        auth_config(&r, "ftps", &mut out).unwrap();
+        assert!(out.contains("cert = \"C:/certs/client.pem\"\n"));
+        assert!(out.contains("key = \"C:/certs/client.key\"\n"));
+        assert!(out.contains("pass = \"pass\"\n"));
+    }
+
+    #[test]
+    fn anonymous_auth_rejected_for_ssh() {
+        let r = req("anonymous");
+        let mut out = String::new();
+        assert!(auth_config(&r, "sftp", &mut out).is_err());
+    }
+
+    #[test]
+    fn key_auth_rejected_for_http() {
+        let r = req("key");
+        let mut out = String::new();
+        assert!(auth_config(&r, "https", &mut out).is_err());
+    }
+}

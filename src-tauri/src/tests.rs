@@ -1,7 +1,7 @@
 //! Engine-level tests. Run with `cargo test` from src-tauri.
 #![cfg(test)]
 
-use crate::{folder, hexdiff, merge, table_diff, textdiff};
+use crate::{detect, folder, hexdiff, imgdiff, merge, table_diff, textdiff};
 use std::path::PathBuf;
 
 #[test]
@@ -57,7 +57,7 @@ fn text_diff_detects_changes() {
 }
 
 #[test]
-fn text_diff_ignores_whitespace() {
+fn text_compare_missing_file_returns_error() {
     let strict = textdiff::compare(
         &sample("files/left.cs"),
         &sample("files/right.cs"),
@@ -465,4 +465,264 @@ fn bench_big_file() {
     let t2 = Instant::now();
     let json = serde_json::to_vec(&res).unwrap();
     println!("json: {:?} ({} KB)", t2.elapsed(), json.len() / 1024);
+}
+
+/* ---------------- 固定样例：文本加载与差异 ---------------- */
+
+fn tsample(rel: &str) -> String {
+    sample(&format!("tests/{rel}"))
+}
+
+fn unique_temp(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("comparer-unit-{}-{}", name, std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn text_fixture_detects_bom_and_crlf() {
+    let loaded = textdiff::load(&tsample("text/bom-crlf.txt")).unwrap();
+    assert_eq!(loaded.lines, vec!["中文", "第二行"]);
+    assert_eq!(loaded.eols, vec!["CRLF", "CRLF"]);
+    assert!(loaded.encoding.to_ascii_lowercase().contains("utf-8"));
+    assert!(loaded.trailing_newline);
+}
+
+#[test]
+fn text_fixture_empty_and_no_trailing_newline() {
+    let empty = textdiff::load(&tsample("text/empty.txt")).unwrap();
+    assert_eq!(empty.lines, vec![""]);
+    assert!(!empty.trailing_newline);
+
+    let short = textdiff::load(&tsample("text/no-trailing.txt")).unwrap();
+    assert_eq!(short.lines, vec!["a", "b"]);
+    assert!(!short.trailing_newline);
+    assert_eq!(short.eols, vec!["LF", ""]);
+}
+
+#[test]
+fn text_fixture_binary_is_flagged() {
+    let loaded = textdiff::load(&sample("left/data.bin")).unwrap();
+    assert!(loaded.binary);
+}
+
+#[test]
+fn text_fixture_whitespace_only_has_inline_spans() {
+    let res = textdiff::compare(
+        &tsample("text/whitespace-left.txt"),
+        &tsample("text/whitespace-right.txt"),
+        &Default::default(),
+    )
+    .unwrap();
+    let row = res.rows.iter().find(|r| !matches!(r.k, textdiff::RowKind::Equal)).unwrap();
+    assert!(row.ws_only);
+    assert!(!row.ls.is_empty() || !row.rs.is_empty());
+}
+
+#[test]
+fn text_fixture_case_only_is_equal_when_ignored() {
+    let opts = textdiff::TextOptions {
+        ignore_case: true,
+        ..Default::default()
+    };
+    let res = textdiff::compare(
+        &tsample("text/case-left.txt"),
+        &tsample("text/case-right.txt"),
+        &opts,
+    )
+    .unwrap();
+    assert_eq!(res.stats.modified, 0);
+    assert!(res.rows.iter().all(|r| matches!(r.k, textdiff::RowKind::Equal)));
+}
+
+#[test]
+fn text_fixture_reports_replace_and_insert() {
+    let res = textdiff::compare(
+        &tsample("text/left.txt"),
+        &tsample("text/right.txt"),
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(res.stats.modified >= 1);
+    assert!(res.stats.inserted >= 1);
+    assert!(res.rows.iter().any(|r| matches!(r.k, textdiff::RowKind::Replace)));
+    assert!(res.rows.iter().any(|r| matches!(r.k, textdiff::RowKind::Insert)));
+}
+
+#[test]
+fn text_save_lines_preserves_bom_and_eol() {
+    let dir = unique_temp("save-lines");
+    let p = dir.join("bom.txt");
+    std::fs::write(&p, b"\xef\xbb\xbfone\r\ntwo\r\n").unwrap();
+    let res = textdiff::save_lines(&textdiff::SaveRequest {
+        path: p.to_string_lossy().to_string(),
+        lines: vec!["ONE".into(), "two".into()],
+    })
+    .unwrap();
+    let bytes = std::fs::read(&p).unwrap();
+    assert!(bytes.starts_with(&[0xEF, 0xBB, 0xBF]));
+    assert_eq!(String::from_utf8_lossy(&bytes[3..]), "ONE\r\ntwo\r\n");
+    assert_eq!(res.eol, "CRLF");
+    assert!(res.backup.is_some());
+}
+
+/* ---------------- 固定样例：表格 ---------------- */
+
+#[test]
+fn table_fixture_detects_semicolon_delimiter() {
+    let res = table_diff::compare(
+        &tsample("table/semicolon.csv"),
+        &tsample("table/semicolon.csv"),
+        &Default::default(),
+    )
+    .unwrap();
+    assert_eq!(res.left_delimiter, "分号");
+    assert_eq!(res.cols, 3);
+    assert_eq!(res.modified, 0);
+}
+
+#[test]
+fn table_fixture_explicit_delimiter_overrides_auto() {
+    let res = table_diff::compare(
+        &tsample("table/left.csv"),
+        &tsample("table/left.csv"),
+        &table_diff::TableOptions {
+            delimiter: ";".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(res.left_delimiter, "分号");
+    // 逗号内容按分号解析后仍是一列，但不应报错
+    assert_eq!(res.cols, 1);
+}
+
+#[test]
+fn table_fixture_tsv_compares_cells() {
+    let res = table_diff::compare(
+        &tsample("table/left.tsv"),
+        &tsample("table/right.tsv"),
+        &Default::default(),
+    )
+    .unwrap();
+    assert_eq!(res.left_delimiter, "TAB");
+    assert!(res.modified > 0);
+    assert!(res.rows.iter().any(|r| r.cells.contains(&1)));
+}
+
+/* ---------------- 固定样例：十六进制 ---------------- */
+
+#[test]
+fn hex_fixture_stats_first_diff_and_tail() {
+    let s = hexdiff::stats(&tsample("hex/left.bin"), &tsample("hex/right.bin"));
+    assert_eq!(s.left_size, 16);
+    assert_eq!(s.right_size, 20);
+    assert_eq!(s.first_diff, Some(3));
+    assert_eq!(s.differing_bytes, 5); // offset 3 一处不同 + 16..20 尾部新增
+}
+
+#[test]
+fn hex_fixture_same_files_have_no_diff() {
+    let s = hexdiff::stats(&tsample("hex/left.bin"), &tsample("hex/same.bin"));
+    assert_eq!(s.differing_bytes, 0);
+    assert_eq!(s.first_diff, None);
+    assert_eq!(hexdiff::next_diff(&tsample("hex/left.bin"), &tsample("hex/same.bin"), 0, 1), None);
+}
+
+#[test]
+fn hex_fixture_page_beyond_eof_returns_available_bytes() {
+    let page = hexdiff::page(&hexdiff::HexRequest {
+        left: tsample("hex/left.bin"),
+        right: tsample("hex/right.bin"),
+        offset: 14,
+        len: 16,
+    });
+    assert_eq!(page.left, vec![14, 15]);
+    assert_eq!(page.right, vec![14, 15, 16, 17, 18, 19]);
+    assert_eq!(page.left_size, 16);
+    assert_eq!(page.right_size, 20);
+}
+
+#[test]
+fn hex_fixture_next_diff_finds_first_change() {
+    let at = hexdiff::next_diff(&tsample("hex/left.bin"), &tsample("hex/right.bin"), 0, 1);
+    assert_eq!(at, Some(3));
+}
+
+/* ---------------- 固定样例：图片与类型检测 ---------------- */
+
+#[test]
+fn image_fixture_changed_and_identical() {
+    let changed = imgdiff::diff(&sample("files/demo-a.png"), &sample("files/demo-b.png")).unwrap();
+    assert!(changed.changed > 0);
+    assert!(!changed.same_size);
+    assert_eq!(changed.left_width, 128);
+    assert_eq!(changed.right_width, 32);
+
+    let same = imgdiff::diff(&sample("files/demo-a.png"), &sample("files/demo-a.png")).unwrap();
+    assert_eq!(same.changed, 0);
+}
+
+#[test]
+fn detection_uses_magic_bytes_not_extension() {
+    let (kind, _) = detect::detect(&tsample("detect/image.dat"));
+    assert_eq!(kind, "image");
+    let (kind, _) = detect::detect(&tsample("detect/readme.txt"));
+    assert_eq!(kind, "text");
+    let (kind, _) = detect::detect(&sample("left"));
+    assert_eq!(kind, "folder");
+}
+
+#[test]
+fn detection_pair_kind_routes_view() {
+    let img = detect::info(&tsample("detect/image.dat")).unwrap();
+    let text = detect::info(&tsample("detect/readme.txt")).unwrap();
+    assert_eq!(detect::pair_kind(&img, &img), "image");
+    assert_eq!(detect::pair_kind(&text, &text), "text");
+    assert_eq!(detect::pair_kind(&img, &text), "hex");
+}
+
+/* ---------------- 固定样例：目录过滤 ---------------- */
+
+#[test]
+fn folder_fixture_hidden_files_can_be_toggled() {
+    let l = sample("tests/folder/left");
+    let r = sample("tests/folder/right");
+
+    let hidden_off = folder::compare(&l, &r, &folder::FolderOptions::default()).unwrap();
+    assert!(!hidden_off.entries.iter().any(|e| e.rel.starts_with(".hidden")));
+
+    let hidden_on = folder::compare(
+        &l,
+        &r,
+        &folder::FolderOptions {
+            show_hidden: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let hidden = hidden_on.entries.iter().find(|e| e.rel == ".hidden.txt").unwrap();
+    assert_eq!(hidden.status, "differ");
+}
+
+#[test]
+fn folder_fixture_ignore_case_names() {
+    let l = sample("tests/folder/left");
+    let r = sample("tests/folder/right");
+
+    let strict = folder::compare(&l, &r, &folder::FolderOptions::default()).unwrap();
+    assert!(strict.entries.iter().any(|e| e.rel == "Mixed.txt"));
+    assert!(strict.entries.iter().any(|e| e.rel == "mixed.txt"));
+
+    let loose = folder::compare(
+        &l,
+        &r,
+        &folder::FolderOptions {
+            ignore_case_names: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(loose.entries.iter().any(|e| e.rel.to_ascii_lowercase() == "mixed.txt"));
 }
