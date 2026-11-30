@@ -105,6 +105,8 @@ python scripts/build.py --target universal-apple-darwin --bundles dmg
 
 脚本会依次完成：前端构建 → Rust release 编译（带 `custom-protocol`）→ 校验前端资源已内嵌 → 按平台打包。Windows 默认产物为 `dist/Comparer_Setup_0.1.0.exe`；Linux / macOS 产物在 `src-tauri/target/<target>/release/bundle/` 下。
 
+推送 `v*` tag 触发 CI 时，workflow 会用 tag 名自动同步 `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 与 README 中的版本号，产物名与 tag 保持一致。本地也可手动执行 `python scripts/sync_version.py 1.0.1`。
+
 > **macOS 不能在这台 Windows 上直接编出 `.dmg`**：即使不签名，Tauri 仍需要 macOS 的 SDK 与打包工具。请使用 GitHub Actions 的 `macos-latest` runner（见 `.github/workflows/release.yml`），或在真实 Mac 上运行上面的命令。
 >
 > 若安全软件锁住了 `target` 下的锁文件，可设置 `RUSTC_STAGE=1` 跳过 `proc-macro2` 的构建探针。

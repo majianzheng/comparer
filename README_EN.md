@@ -105,6 +105,8 @@ python scripts/build.py --target universal-apple-darwin --bundles dmg
 
 It builds the frontend, compiles Rust with `custom-protocol`, verifies that the assets are embedded, then packages for the host platform. Windows output: `dist/Comparer_Setup_0.1.0.exe`; Linux/macOS bundles are under `src-tauri/target/<target>/release/bundle/`.
 
+When CI is triggered by a `v*` tag, the workflow syncs the tag version into `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and the READMEs, so artifact names match the tag. You can also run `python scripts/sync_version.py 1.0.1` locally.
+
 > **An unsigned macOS `.dmg` cannot be built on this Windows machine**: even unsigned, Tauri needs the macOS SDK and bundling tools. Use the `macos-latest` runner in GitHub Actions (see `.github/workflows/release.yml`) or run the command on a real Mac.
 >
 > If security software locks files under `target`, set `RUSTC_STAGE=1` to skip the `proc-macro2` build probe.
