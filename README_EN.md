@@ -60,6 +60,7 @@ Differences are shown side by side with inline highlights. Consecutive changed l
 - **Difference-block navigation** — a contiguous run of changed lines is one "difference"; previous / next jumps block by block, wraps around, highlights the whole block and handles horizontal reveal.
 - **Inline edit and save** — double-click a line to edit (Enter commits, Esc cancels). Each pane has its own floppy-disk save button with an unsaved-line count. Saves create a `.comparer.bak` backup and preserve the original encoding and line endings.
 - **Rules & filters** — one dialog for default ignore-whitespace / ignore-case, folder comparison mode, exclusion patterns, hidden files and filename case. Saving immediately reapplies to open views.
+- **Local / remote on either side** — each side independently picks a local file/folder or a remote file/folder; fetched content goes through the exact same comparison pipeline.
 - **Sessions & history** — recent pairs are stored locally and reopen in one click. Single-instance mode forwards paths passed from Explorer or the command line to the running window.
 - **The details** — frameless window, light/dark themes, bilingual UI, font size control, syntax highlighting, Windows shell menu integration.
 
@@ -69,7 +70,7 @@ Differences are shown side by side with inline highlights. Consecutive changed l
 | --- | --- | --- |
 | Text | Any text, code or logs | Encoding detection, inline highlights, ignore whitespace/case, inline edit and per-side save |
 | Table | `.xlsx` / `.xls` / `.csv` / `.tsv` | Sheet switching, CSV delimiters, cell-level diffs, swap sides, horizontal reveal |
-| Folder | Two directories | Recursive scan, size/time/content hash, exclusion filters, expandable tree |
+| Folder | Two directories (local or remote FTP/FTPS/SFTP) | Recursive scan, size/time/content hash, exclusion filters, expandable tree |
 | Hex | Binary files | Byte offsets, diff highlighting, chunked reads, synced scrolling |
 | Image | PNG / JPG / BMP / GIF / WebP | Pixel differences, region selection, synced zoom |
 | Merge / Multi | Three versions or many files | Left/base/right side-by-side, multi-file hash overview, quick swap |
@@ -134,9 +135,11 @@ Comparer follows the Beyond Compare model: **each side independently chooses a l
 
 - Every path box has a cloud button: open the single-side remote picker, enter host/path/auth, optionally use "Browse" to walk directories, then fetch into a temp folder.
 - Tools → **Remote file compare** / **Remote folder compare** configures both remote endpoints at once.
-- Fetched content becomes an ordinary local temp path; comparison, editing, saving and recursive folder logic are identical to local files.
+- Fetched content becomes an ordinary local temp path; comparison, editing, saving and recursive folder logic are identical to local files. Changes to the temp copy are **not written back** — upload separately if you need to update the remote side.
 
 ![Remote dialog](docs/images/remote-compare.png)
+
+![Single-side remote picker](docs/images/remote-picker.png)
 
 **Protocols**
 
@@ -169,13 +172,15 @@ comparer-cli detect a.txt b.csv config.yaml
 
 Exit codes: `0` identical, `1` differences found, `2` argument/runtime error. The `compare` JSON includes `status`, `hasDifferences`, `stats` and `diffs[]`; each diff has `kind`, `leftLine`, `rightLine`, `leftText`, `rightText`, plus `truncated` to tell you if `--max-diffs` cut the list.
 
+The CLI accepts **local paths only**. To compare remote content, fetch it to a temp folder with the desktop app's single-side remote picker first, then pass that temp path to the CLI; the CLI never takes URLs or credentials.
+
 The bundled skill at `skills/comparer/SKILL.md` explains how to locate the executable, call `compare` / `detect`, interpret the JSON fields and follow a recommended agent workflow.
 
 ## Architecture
 
 ![Architecture](docs/images/architecture.svg)
 
-The frontend handles presentation and interaction only; comparison, encoding detection and file writes all live in Rust behind Tauri IPC. Directory walking, spreadsheet parsing, document extraction and pixel comparison run in `spawn_blocking` so the UI stays responsive; large files are read in chunks and the frontend renders only visible rows.
+The frontend handles presentation and interaction only; comparison, encoding detection and file writes all live in Rust behind Tauri IPC. Remote endpoints are fetched into a temp folder first and then use the same local engine; directory walking, spreadsheet parsing, document extraction and pixel comparison run in `spawn_blocking` so the UI stays responsive; large files are read in chunks and the frontend renders only visible rows.
 
 - **Frontend**: Vue 3 + TypeScript + Element Plus + Pinia + vue-i18n, built with Vite
 - **Shell**: Tauri 2 — frameless window, single instance, CLI argument forwarding, Windows shell menu

@@ -1,6 +1,6 @@
 ---
 name: comparer-cli
-description: Compare two files (text, code, CSV, TSV, logs) with line and inline character level diffs, or inspect file types, using the bundled comparer-cli executable. Use when the user asks to compare files, find what changed between two versions, verify whether two files are identical, or identify file types before comparison.
+description: Compare two local files (text, code, CSV, TSV, logs) with line and inline character level diffs, or inspect file types, using the bundled comparer-cli executable. Use when the user asks to compare files, find what changed between two versions, verify whether two files are identical, or identify file types before comparison. For remote files/folders, fetch them to local temp paths with the Comparer desktop app first.
 ---
 
 # Comparer CLI
@@ -59,6 +59,12 @@ Use this before comparing when file types are uncertain. `kind` can be `text`, `
 
 `compare` supports text-like files: plain text, source code, logs, CSV and TSV. Binary, image, PDF and Office files should be opened in the desktop app.
 
+## Remote sources
+
+The CLI only accepts **local paths**. The desktop app supports local ↔ remote and remote ↔ remote comparisons: each side has a cloud button that opens a single-side remote picker. Remote files support FTP / FTPS / SFTP / SCP / HTTP / HTTPS; remote folder browsing and recursive fetch support FTP / FTPS / SFTP only.
+
+Fetched remote content lands in a timestamped temp directory. To let an agent compare remote files, first obtain their local temp paths via the desktop app (or from a prior tool step that fetched them), then pass those paths to `comparer-cli`. Edits to temp files are not written back to the remote host.
+
 ## Exit codes
 
 - `0`: files are identical, or `detect` succeeded
@@ -69,8 +75,9 @@ Always check the exit code in scripts. When using `--format json`, errors are al
 
 ## Recommended agent workflow
 
-1. Run `comparer-cli detect <left> <right>` if types are unknown.
-2. Run `comparer-cli compare <left> <right>` with JSON output.
-3. Check `exitCode` / `status`; use `stats` for a quick summary.
-4. Read `diffs[]` for details; if `truncated` is true, rerun with a larger `--max-diffs` or narrower files.
-5. Never assume the GUI app is running — the CLI is standalone.
+1. If either side is remote, fetch it to a local temp path with the desktop app first; the CLI does not take URLs or credentials.
+2. Run `comparer-cli detect <left> <right>` if types are unknown.
+3. Run `comparer-cli compare <left> <right>` with JSON output.
+4. Check `exitCode` / `status`; use `stats` for a quick summary.
+5. Read `diffs[]` for details; if `truncated` is true, rerun with a larger `--max-diffs` or narrower files.
+6. Never assume the GUI app is running — the CLI is standalone.

@@ -33,7 +33,7 @@
     <rect x="524" y="184" width="328" height="30" rx="6" fill="#f8fafc"/><text x="536" y="204">table_diff / doctext · Excel · Word · PDF</text>
     <rect x="524" y="222" width="328" height="30" rx="6" fill="#f8fafc"/><text x="536" y="242">hexdiff / imgdiff · 十六进制 · 图片差异</text>
     <rect x="524" y="260" width="328" height="30" rx="6" fill="#f8fafc"/><text x="536" y="280">folder / merge · 目录递归 · 三向合并</text>
-    <rect x="524" y="298" width="328" height="30" rx="6" fill="#f8fafc"/><text x="536" y="318">remote · 六协议 / 六认证取回</text>
+    <rect x="524" y="298" width="328" height="30" rx="6" fill="#f8fafc"/><text x="536" y="318">remote · 六协议 / 六认证 / 远端目录浏览与递归取回</text>
     <rect x="524" y="336" width="328" height="30" rx="6" fill="#f8fafc"/><text x="536" y="356">detect / fsops / ipc / shellmenu</text>
     <rect x="524" y="374" width="328" height="30" rx="6" fill="#f8fafc"/><text x="536" y="394">webview2 · 固定运行时与用户数据目录</text>
   </g>

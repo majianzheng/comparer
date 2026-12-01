@@ -45,8 +45,8 @@
     <rect x="606" y="226" width="4" height="110" rx="2" fill="#06b6d4"/>
     <text x="624" y="254" font-size="15" font-weight="700" fill="#1e293b">文档 / 远程</text>
     <text x="624" y="278" font-size="11" fill="#475569">Word / PDF / 电子书抽取文本</text>
-    <text x="624" y="298" font-size="11" fill="#475569">FTP/FTPS/SFTP/SCP/HTTP(S)</text>
-    <text x="624" y="318" font-size="11" fill="#475569">密码/私钥/Agent/证书/Bearer</text>
+    <text x="624" y="298" font-size="11" fill="#475569">任意一侧本地/远程 · 文件与目录</text>
+    <text x="624" y="318" font-size="11" fill="#475569">六协议文件 · FTP/FTPS/SFTP 目录</text>
   </g>
 
   <rect x="32" y="360" width="836" height="86" rx="10" fill="#eef2ff" stroke="#c7d2fe"/>
