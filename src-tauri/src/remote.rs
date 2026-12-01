@@ -464,3 +464,285 @@ mod unit_tests {
         assert!(auth_config(&r, "https", &mut out).is_err());
     }
 }
+
+/* ---------------- 远端目录浏览与整目录取回 ---------------- */
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteEntry {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteTreeResult {
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+    pub file_count: u64,
+}
+
+fn validated_scheme(req: &RemoteRequest, allowed: &[&str], label: &str) -> Result<String, String> {
+    let scheme = req.scheme.trim().to_ascii_lowercase();
+    if !allowed.contains(&scheme.as_str()) {
+        return Err(format!("{label}只支持 {}", allowed.join(" / ")));
+    }
+    if req.host.trim().is_empty() || req.path.trim().is_empty() {
+        return Err("请填写主机与远端路径".into());
+    }
+    Ok(scheme)
+}
+
+fn remote_url(req: &RemoteRequest, scheme: &str, path: &str, trailing: bool) -> String {
+    let port = if req.port == 0 { default_port(scheme) } else { req.port };
+    let mut p = if path.starts_with('/') || scheme.starts_with("http") {
+        path.to_string()
+    } else {
+        format!("/{path}")
+    };
+    if trailing && !p.ends_with('/') {
+        p.push('/');
+    }
+    let url_scheme = if scheme == "ftp" && req.explicit_tls { "ftp" } else { scheme };
+    format!("{}://{}:{}{}", url_scheme, req.host.trim(), port, p)
+}
+
+fn redact(req: &RemoteRequest, stderr: &[u8]) -> String {
+    let mut msg = String::from_utf8_lossy(stderr).trim().to_string();
+    for secret in [&req.password, &req.passphrase, &req.token] {
+        if !secret.is_empty() {
+            msg = msg.replace(secret, "***");
+        }
+    }
+    if !req.user.is_empty() {
+        msg = msg.replace(&req.user, "***");
+    }
+    msg
+}
+
+fn curl_output(program: &str, config: &str, req: &RemoteRequest) -> Result<std::process::Output, String> {
+    let mut child = Command::new(program)
+        .arg("--config")
+        .arg("-")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("无法启动 curl：{e}"))?;
+    if let Some(stdin) = child.stdin.as_mut() {
+        stdin
+            .write_all(config.as_bytes())
+            .map_err(|e| format!("无法向 curl 传配置：{e}"))?;
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|e| format!("等待 curl 失败：{e}"))?;
+    if !output.status.success() {
+        let mut msg = redact(req, &output.stderr);
+        if msg.is_empty() {
+            msg = format!("curl 退出码 {:?}", output.status.code());
+        }
+        return Err(msg);
+    }
+    Ok(output)
+}
+
+/// 解析 curl --list-only 的 Unix ls 风格与 Windows FTP 风格目录列表。
+pub fn parse_listing(text: &str) -> Vec<RemoteEntry> {
+    let mut out = Vec::new();
+    for raw in text.lines() {
+        let line = raw.trim_end_matches('\r').trim();
+        if line.is_empty() || line.starts_with("total ") || line == "." || line == ".." {
+            continue;
+        }
+        let upper = line.to_ascii_uppercase();
+        let win_dir = upper.contains("<DIR>");
+        let unix_dir = line.starts_with('d');
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        if tokens.is_empty() {
+            continue;
+        }
+
+        let name = if win_dir {
+            let idx = upper.find("<DIR>").unwrap() + 5;
+            line[idx..].trim().to_string()
+        } else if tokens.len() >= 9 && (tokens[0].starts_with('-') || tokens[0].starts_with('d')) {
+            tokens[8..].join(" ")
+        } else if tokens.len() >= 4 {
+            tokens[3..].join(" ")
+        } else {
+            tokens.last().unwrap_or(&"").to_string()
+        };
+        if name.is_empty() || name == "." || name == ".." {
+            continue;
+        }
+
+        let size = tokens
+            .get(4)
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0);
+        out.push(RemoteEntry {
+            name,
+            path: String::new(),
+            is_dir: unix_dir || win_dir,
+            size,
+        });
+    }
+    out
+}
+
+fn join_remote(base: &str, name: &str) -> String {
+    format!("{}/{}", base.trim_end_matches('/'), name.trim_start_matches('/'))
+}
+
+/// 列出远端目录（FTP / FTPS / SFTP）。SCP 与 HTTP 没有标准目录协议，不支持。
+pub fn list(req: &RemoteRequest) -> Result<Vec<RemoteEntry>, String> {
+    let scheme = validated_scheme(req, &["ftp", "ftps", "sftp"], "远端目录浏览")?;
+    let program = curl_program(&scheme)?;
+    let url = remote_url(req, &scheme, &req.path, true);
+    let mut config = String::new();
+    config.push_str(&format!("url = \"{}\"\n", curl_escape(&url)));
+    config.push_str("list-only\nfail\nshow-error\nsilent\nconnect-timeout = 15\nmax-time = 120\n");
+    if scheme == "ftp" && req.explicit_tls {
+        config.push_str("ssl = \"all\"\n");
+    }
+    auth_config(req, &scheme, &mut config)?;
+    let output = curl_output(&program, &config, req)?;
+    let mut entries = parse_listing(&String::from_utf8_lossy(&output.stdout));
+    for e in &mut entries {
+        e.path = join_remote(&req.path, &e.name);
+    }
+    Ok(entries)
+}
+
+fn download_to(req: &RemoteRequest, scheme: &str, remote_path: &str, out: &Path) -> Result<u64, String> {
+    let program = curl_program(scheme)?;
+    let url = remote_url(req, scheme, remote_path, false);
+    let mut config = String::new();
+    config.push_str(&format!("url = \"{}\"\n", curl_escape(&url)));
+    config.push_str(&format!("output = \"{}\"\n", curl_escape(&out.to_string_lossy())));
+    config.push_str("fail\nshow-error\nsilent\nconnect-timeout = 15\nmax-time = 120\nlocation\n");
+    if scheme == "ftp" && req.explicit_tls {
+        config.push_str("ssl = \"all\"\n");
+    }
+    auth_config(req, scheme, &mut config)?;
+    curl_output(&program, &config, req)?;
+    let meta = std::fs::metadata(out).map_err(|e| format!("取回的文件不可读：{e}"))?;
+    Ok(meta.len())
+}
+
+/// 递归取回远端目录到本地临时目录，返回可作为本地目录比较的根路径。
+pub fn fetch_tree(req: &RemoteRequest) -> Result<RemoteTreeResult, String> {
+    let scheme = validated_scheme(req, &["ftp", "ftps", "sftp"], "远端目录取回")?;
+    sweep();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let root_name = format!("comparer-remote-tree-{}-{}", stamp, safe_name(&req.path));
+    let root = temp_dir().join(&root_name);
+    std::fs::create_dir_all(&root).map_err(|e| format!("无法创建临时目录：{e}"))?;
+
+    let mut queue: Vec<(String, PathBuf, usize)> = vec![(req.path.trim_end_matches('/').to_string(), root.clone(), 0)];
+    let mut file_count = 0u64;
+    let mut total_size = 0u64;
+    while let Some((remote_dir, local_dir, depth)) = queue.pop() {
+        if depth > 16 {
+            return Err("远端目录层级过深（超过 16 层）".into());
+        }
+        let mut sub = req.clone();
+        sub.path = remote_dir.clone();
+        let entries = list(&sub)?;
+        for entry in entries {
+            let local = local_dir.join(&entry.name);
+            if entry.is_dir {
+                std::fs::create_dir_all(&local).map_err(|e| format!("无法创建临时目录：{e}"))?;
+                queue.push((entry.path, local, depth + 1));
+            } else {
+                if file_count >= 2000 {
+                    return Err("远端文件过多（超过 2000 个），请缩小目录范围".into());
+                }
+                std::fs::create_dir_all(&local_dir).map_err(|e| format!("无法创建临时目录：{e}"))?;
+                total_size += download_to(req, &scheme, &entry.path, &local)?;
+                file_count += 1;
+            }
+        }
+    }
+
+    Ok(RemoteTreeResult {
+        path: root.to_string_lossy().to_string(),
+        name: safe_name(&req.path),
+        size: total_size,
+        file_count,
+    })
+}
+
+#[cfg(test)]
+mod listing_tests {
+    use super::*;
+
+    fn req(auth: &str) -> RemoteRequest {
+        RemoteRequest {
+            scheme: "sftp".into(),
+            host: "example.com".into(),
+            port: 0,
+            path: "/logs".into(),
+            auth: auth.into(),
+            user: String::new(),
+            password: String::new(),
+            key: String::new(),
+            passphrase: String::new(),
+            cert: String::new(),
+            cert_key: String::new(),
+            token: String::new(),
+            explicit_tls: false,
+        }
+    }
+
+    #[test]
+    fn parse_unix_style_listing() {
+        let text = "total 2\n\
+                    drwxr-xr-x 1 user group 0 Jan 1 12:00 docs\n\
+                    -rw-r--r-- 1 user group 1024 Jan 1 12:00 my file.txt\n";
+        let entries = parse_listing(text);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].name, "docs");
+        assert!(entries[0].is_dir);
+        assert_eq!(entries[1].name, "my file.txt");
+        assert!(!entries[1].is_dir);
+        assert_eq!(entries[1].size, 1024);
+    }
+
+    #[test]
+    fn parse_windows_ftp_listing() {
+        let text = "01-01-26  12:00PM       <DIR>          folder name\r\n\
+                    01-01-26  12:00PM                   42 readme.txt\r\n";
+        let entries = parse_listing(text);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].name, "folder name");
+        assert!(entries[0].is_dir);
+        assert_eq!(entries[1].name, "readme.txt");
+        assert!(!entries[1].is_dir);
+    }
+
+    #[test]
+    fn join_remote_normalizes_slashes() {
+        assert_eq!(join_remote("/data/logs/", "/a.txt"), "/data/logs/a.txt");
+        assert_eq!(join_remote("/data/logs", "sub/b.txt"), "/data/logs/sub/b.txt");
+    }
+
+    #[test]
+    fn remote_url_uses_default_port_and_trailing_slash() {
+        let mut r = req("password");
+        r.scheme = "sftp".into();
+        r.port = 0;
+        r.host = "example.com".into();
+        assert_eq!(
+            remote_url(&r, "sftp", "logs", true),
+            "sftp://example.com:22/logs/"
+        );
+    }
+}

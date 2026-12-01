@@ -73,6 +73,7 @@ export default {
     swapSides: '交换左右',
     shellMenu: '资源管理器右键菜单',
     remote: '远程文件比较（FTP / SFTP / HTTP…）…',
+    remoteFolder: '远程文件夹比较（FTP / SFTP）…',
     rules: '比较规则与过滤器…',
     checkUpdate: '检查更新',
     settings: '首选项',
@@ -200,6 +201,12 @@ export default {
     syncNoBlock: '请先在差异行上定位'
   },
   remote: {
+    fileTitle: '选择远程文件',
+    folderTitle: '选择远程文件夹',
+    browse: '浏览目录',
+    select: '选择',
+    activeHint: '该端来自远程，已取回到临时目录',
+    listUnsupported: '当前协议不支持目录浏览，请直接输入路径（支持 FTP / FTPS / SFTP）',
     host: '主机地址',
     path: '远端文件路径',
     user: '用户名',
@@ -221,7 +228,7 @@ export default {
     explicitTls: '显式 TLS（FTP + STARTTLS，端口通常 21）',
     needFull: '两侧的主机和远端路径都要填写',
     compare: '取回并比较',
-    hint: '支持 FTP / FTPS / SFTP / SCP / HTTP / HTTPS，匿名、密码、私钥、SSH Agent、客户端证书、Bearer Token 六种认证。凭据通过 stdin 传给 curl，不写入命令行；SFTP/SCP 需要带 SFTP 支持的 curl（Git for Windows 自带，或放到程序目录 remote\\ 下）。'
+    hint: '任意一侧都可以选本地或远程；远程支持 FTP / FTPS / SFTP / SCP / HTTP / HTTPS 文件，以及 FTP / FTPS / SFTP 目录。凭据通过 stdin 传给 curl，不写入命令行；SFTP/SCP 需要带 SFTP 支持的 curl（Git for Windows 自带，或放到程序目录 remote\\ 下）。'
   },
   rules: {
     textRules: '文本 / 文档比较规则',

@@ -432,5 +432,25 @@ export interface RemoteFile {
   size: number
 }
 
+export interface RemoteEntry {
+  name: string
+  path: string
+  isDir: boolean
+  size: number
+}
+
+export interface RemoteTreeResult {
+  path: string
+  name: string
+  size: number
+  fileCount: number
+}
+
 /** 取回远端文件到临时目录；凭据走 stdin，不进命令行 */
 export const remoteFetch = (req: RemoteRequest) => invoke<RemoteFile>('remote_fetch', { req })
+
+/** 列出远端目录（FTP / FTPS / SFTP） */
+export const remoteList = (req: RemoteRequest) => invoke<RemoteEntry[]>('remote_list', { req })
+
+/** 递归取回远端目录，返回本地临时目录 */
+export const remoteFetchTree = (req: RemoteRequest) => invoke<RemoteTreeResult>('remote_fetch_tree', { req })

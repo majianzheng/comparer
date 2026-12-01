@@ -287,6 +287,19 @@ const handlers: Record<string, (args: any) => any> = {
     name: a.req.path.split('/').pop() || 'remote.txt',
     size: 1024
   }),
+  remote_list: (a) => {
+    const base = String(a.req.path || '/').replace(/\/$/, '')
+    return [
+      { name: 'docs', path: `${base}/docs`, isDir: true, size: 0 },
+      { name: 'readme.txt', path: `${base}/readme.txt`, isDir: false, size: 1024 }
+    ]
+  },
+  remote_fetch_tree: (a) => ({
+    path: `D:/tmp/remote-tree-${Date.now()}`,
+    name: a.req.path.split('/').filter(Boolean).pop() || 'remote',
+    size: 1024,
+    fileCount: 2
+  }),
   save_text_lines: (a) => ({ path: a.req.path, bytes: 128, backup: `${a.req.path}.comparer.bak`, encoding: 'UTF-8', eol: 'LF' }),
   image_diff: () => ({
     path: '',

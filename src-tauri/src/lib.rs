@@ -35,6 +35,22 @@ async fn remote_fetch(req: remote::RemoteRequest) -> Result<remote::RemoteFile, 
         .map_err(|e| e.to_string())?
 }
 
+/// 列出远端目录（FTP/FTPS/SFTP），供远程文件选择器浏览。
+#[tauri::command]
+async fn remote_list(req: remote::RemoteRequest) -> Result<Vec<remote::RemoteEntry>, String> {
+    tauri::async_runtime::spawn_blocking(move || remote::list(&req))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// 递归取回远端目录，返回本地临时目录用于文件夹比较。
+#[tauri::command]
+async fn remote_fetch_tree(req: remote::RemoteRequest) -> Result<remote::RemoteTreeResult, String> {
+    tauri::async_runtime::spawn_blocking(move || remote::fetch_tree(&req))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn app_meta(app: tauri::AppHandle) -> AppMeta {
     let info = app.package_info();
@@ -435,6 +451,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_meta,
             remote_fetch,
+            remote_list,
+            remote_fetch_tree,
             compare_text,
             preview_text,
             compare_folders,

@@ -132,6 +132,7 @@ const menus = computed<MenuGroup[]>(() => [
       },
       { divider: true },
       { cmd: 'remote', label: t('menu.remote'), icon: 'Connection' },
+      { cmd: 'remote-folder', label: t('menu.remoteFolder'), icon: 'Folder' },
       { cmd: 'rules', label: t('menu.rules'), icon: 'SetUp' },
       { divider: true },
       { cmd: 'check-update', label: t('menu.checkUpdate'), disabled: true }

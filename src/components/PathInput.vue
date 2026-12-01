@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { pickFile, pickFolder } from '@/api'
+import { ElMessage } from 'element-plus'
+import { pickFile, pickFolder, remoteFetch, remoteFetchTree, type RemoteRequest } from '@/api'
+import RemoteDialog from './RemoteDialog.vue'
 
 /**
- * 路径输入框：既能手输/粘贴路径，也能点右侧按钮浏览。
- * 早期是一个纯按钮，点一下必然弹对话框，想粘个路径都做不到。
+ * 路径输入框：本地文件/文件夹、远程文件/文件夹都可以在这里选择。
+ * 远程端取回后落成本地临时路径，后续比较逻辑完全复用本地会话。
  */
 const props = withDefaults(
   defineProps<{
@@ -13,8 +15,9 @@ const props = withDefaults(
     placeholder?: string
     icon?: string
     mode?: 'file' | 'folder'
+    allowRemote?: boolean
   }>(),
-  { placeholder: '', icon: 'Document', mode: 'file' }
+  { placeholder: '', icon: 'Document', mode: 'file', allowRemote: true }
 )
 
 const emit = defineEmits<{
@@ -26,17 +29,21 @@ const { t } = useI18n()
 const text = ref(props.modelValue)
 const focused = ref(false)
 const input = ref<HTMLInputElement | null>(null)
+const showRemote = ref(false)
+const remoteActive = ref(false)
+const remoteBusy = ref(false)
 
 watch(
   () => props.modelValue,
   (v) => {
     if (!focused.value && v !== text.value) text.value = v
+    if (!v) remoteActive.value = false
   }
 )
 
 const iconName = computed(() => (props.mode === 'folder' ? props.icon || 'Folder' : props.icon || 'Document'))
+const remoteTitle = computed(() => (props.mode === 'folder' ? t('remote.folderTitle') : t('remote.fileTitle')))
 
-/** 去掉首尾空白和资源管理器「复制为路径」带的引号 */
 function clean(v: string): string {
   return v.trim().replace(/^["']|["']$/g, '').trim()
 }
@@ -69,10 +76,30 @@ async function browse() {
       ? await pickFolder(t('text.selectFile'), cur || undefined)
       : await pickFile(t('text.selectFile'), cur || undefined)
   if (!p) return
+  remoteActive.value = false
   text.value = p
   emit('update:modelValue', p)
   emit('submit', p)
   await nextTick()
+}
+
+async function chooseRemote(req: RemoteRequest) {
+  remoteBusy.value = true
+  try {
+    const result =
+      props.mode === 'folder'
+        ? await remoteFetchTree(req)
+        : await remoteFetch(req)
+    remoteActive.value = true
+    text.value = result.path
+    emit('update:modelValue', result.path)
+    emit('submit', result.path)
+    await nextTick()
+  } catch (e: any) {
+    ElMessage.error(String(e?.message ?? e))
+  } finally {
+    remoteBusy.value = false
+  }
 }
 </script>
 
@@ -91,8 +118,41 @@ async function browse() {
       @keydown.enter.prevent="onEnter"
       @keydown.esc.prevent="reset"
     />
+    <span v-if="remoteActive" class="remote-badge" :title="t('remote.activeHint')">REMOTE</span>
+    <button
+      v-if="allowRemote"
+      class="pf-btn"
+      type="button"
+      :title="remoteTitle"
+      :disabled="remoteBusy"
+      @mousedown.prevent
+      @click="showRemote = true"
+    >
+      <el-icon :size="12"><Cloudy /></el-icon>
+    </button>
     <button class="pf-btn" type="button" :title="t('common.browse')" @mousedown.prevent @click="browse">
       <el-icon :size="12"><FolderOpened /></el-icon>
     </button>
+    <RemoteDialog
+      v-model="showRemote"
+      single
+      :folder="props.mode === 'folder'"
+      :title="remoteTitle"
+      @select="chooseRemote"
+    />
   </div>
 </template>
+
+<style scoped>
+.path-field {
+  position: relative;
+}
+.remote-badge {
+  font-size: 9px;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  padding: 0 3px;
+  margin-right: 2px;
+}
+</style>

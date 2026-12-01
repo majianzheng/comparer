@@ -52,6 +52,7 @@ const showAbout = ref(false)
 const showSettings = ref(false)
 const showRules = ref(false)
 const showRemote = ref(false)
+const remoteFolderMode = ref(false)
 const meta = shallowRef<{ version: string; platform: string; arch: string; tauri: string } | null>(null)
 
 const viewMap: Record<SessionKind, any> = {
@@ -357,6 +358,8 @@ async function onCommand(cmd: string, payload?: any) {
       showRules.value = true
       break
     case 'remote':
+    case 'remote-folder':
+      remoteFolderMode.value = cmd === 'remote-folder'
       showRemote.value = true
       break
     case 'about':
@@ -486,7 +489,7 @@ const folderDefaults: FolderOptions = {
     </el-dialog>
 
     <RulesDialog v-model="showRules" />
-    <RemoteDialog v-model="showRemote" @compare="openPaths" />
+    <RemoteDialog v-model="showRemote" :folder="remoteFolderMode" @compare="openPaths" />
 
     <!-- settings -->
     <el-dialog v-model="showSettings" :title="t('menu.settings')" width="460px" align-center>

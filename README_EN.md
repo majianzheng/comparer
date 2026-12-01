@@ -130,7 +130,11 @@ When CI is triggered by a `v*` tag, the workflow syncs the tag version into `pac
 
 ## Remote file comparison
 
-Tools → **Remote file compare (FTP / SFTP / HTTP…)**. Fill in both sides and click "Fetch & compare". Files are downloaded to the system temp folder, then compared exactly like local files.
+Comparer follows the Beyond Compare model: **each side independently chooses a local file/folder or a remote file/folder**, so local ↔ remote, remote ↔ remote and local ↔ local all use the same comparison views.
+
+- Every path box has a cloud button: open the single-side remote picker, enter host/path/auth, optionally use "Browse" to walk directories, then fetch into a temp folder.
+- Tools → **Remote file compare** / **Remote folder compare** configures both remote endpoints at once.
+- Fetched content becomes an ordinary local temp path; comparison, editing, saving and recursive folder logic are identical to local files.
 
 ![Remote dialog](docs/images/remote-compare.png)
 
@@ -145,6 +149,8 @@ Tools → **Remote file compare (FTP / SFTP / HTTP…)**. Fill in both sides and
 | SFTP / SCP | Password, private key (with optional passphrase), SSH Agent |
 | FTP / FTPS | Anonymous, password, client certificate |
 | HTTP / HTTPS | Anonymous, password (Basic), Bearer Token, client certificate |
+
+Remote **files** support all protocols above; remote **folder** browsing and recursive fetch support `FTP` / `FTPS` / `SFTP` only (`SCP` and HTTP have no standard directory protocol). Folder fetch preserves relative paths, capped at 2000 files and 16 levels.
 
 Credentials are passed to curl through stdin configuration — never on the command line — and passwords, passphrases, tokens and usernames are redacted from error messages. Downloaded files are timestamped and cleaned up after 24 hours.
 
@@ -213,7 +219,7 @@ comparer/
 Unit tests cover the comparison engine, encodings and line endings, folder filters, tables, hex, images, type detection, three-way merge, sync-back writes, CLI output and remote authentication config. Fixed fixtures live under `samples/tests/` so results stay deterministic.
 
 ```bash
-# Rust engine and CLI (66 tests)
+# Rust engine and CLI (70 tests)
 cd src-tauri && cargo test --lib
 
 # Build helper scripts (version sync)

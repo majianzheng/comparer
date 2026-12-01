@@ -73,6 +73,7 @@ export default {
     swapSides: 'Swap sides',
     shellMenu: 'Explorer context menu',
     remote: 'Remote file compare (FTP / SFTP / HTTP…)',
+    remoteFolder: 'Remote folder compare (FTP / SFTP)',
     rules: 'Rules & filters…',
     checkUpdate: 'Check for updates',
     settings: 'Preferences',
@@ -200,6 +201,12 @@ export default {
     syncNoBlock: 'Locate a difference row first'
   },
   remote: {
+    fileTitle: 'Choose remote file',
+    folderTitle: 'Choose remote folder',
+    browse: 'Browse',
+    select: 'Select',
+    activeHint: 'This side came from a remote host and was fetched to a temp folder',
+    listUnsupported: 'Directory browsing is unavailable for this protocol; enter a path directly (FTP / FTPS / SFTP only)',
     host: 'Host',
     path: 'Remote file path',
     user: 'Username',
@@ -221,7 +228,7 @@ export default {
     explicitTls: 'Explicit TLS (FTP + STARTTLS, usually port 21)',
     needFull: 'Fill in host and remote path on both sides',
     compare: 'Fetch & compare',
-    hint: 'FTP / FTPS / SFTP / SCP / HTTP / HTTPS with anonymous, password, private key, SSH agent, client certificate or Bearer token. Credentials go through stdin, never the command line. SFTP/SCP needs an SFTP-capable curl (bundled with Git for Windows, or placed in remote\\ next to the exe).'
+    hint: 'Either side can be local or remote. Remote files support FTP / FTPS / SFTP / SCP / HTTP / HTTPS; remote folders support FTP / FTPS / SFTP. Credentials go through stdin, never the command line. SFTP/SCP needs an SFTP-capable curl (bundled with Git for Windows, or placed in remote\\ next to the exe).'
   },
   rules: {
     textRules: 'Text / document rules',
