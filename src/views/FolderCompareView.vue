@@ -196,7 +196,11 @@ async function copyTo(dir: 'left' | 'right') {
   const dst = dir === 'right' ? joinPath(right.value, e.rel) : joinPath(left.value, e.rel)
   try {
     const rep = await copyPath(src, dst)
-    ElMessage.success(t('folder.copied', { n: rep.files }))
+    if (rep.remote) {
+      ElMessage.success(t('folder.copiedRemote', { n: rep.files, remote: rep.remote }))
+    } else {
+      ElMessage.success(t('folder.copied', { n: rep.files }))
+    }
     await run()
   } catch (err: any) {
     ElMessage.error(String(err?.message ?? err))
@@ -223,8 +227,8 @@ async function removeSide(side: 'left' | 'right') {
     return
   }
   try {
-    await deletePath(p)
-    ElMessage.success(t('folder.deleted'))
+    const remote = await deletePath(p)
+    ElMessage.success(remote ? t('folder.deletedRemote') : t('folder.deleted'))
     await run()
   } catch (err: any) {
     ElMessage.error(String(err?.message ?? err))

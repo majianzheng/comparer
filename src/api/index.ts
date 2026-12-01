@@ -57,6 +57,8 @@ export interface SyncResult {
   applied: number
   bytes: number
   backup: string | null
+  /** 若目标侧是远程取回的临时文件，回写后这里给出远端路径 */
+  remote?: string | null
 }
 
 /** Replace one diff block on `target` with the other side's content and write it back. */
@@ -237,10 +239,19 @@ export const compareMerge = (left: string, center: string, right: string, ignore
 
 /* ---------------- fs ---------------- */
 
-export const copyPath = (from: string, to: string) =>
-  invoke<{ files: number; dirs: number; bytes: number }>('copy_path', { from, to })
+export interface CopyReport {
+  files: number
+  dirs: number
+  bytes: number
+  /** 若目标是远程取回的临时文件/目录，复制后回写远端路径 */
+  remote?: string | null
+}
 
-export const deletePath = (path: string) => invoke<void>('delete_path', { path })
+export const copyPath = (from: string, to: string) =>
+  invoke<CopyReport>('copy_path', { from, to })
+
+/** 删除本地路径；若对应远端取回文件，同步删除并返回远端路径 */
+export const deletePath = (path: string) => invoke<string | null>('delete_path', { path })
 
 export const writeTextFile = (path: string, content: string) =>
   invoke<number>('write_text_file', { path, content })
@@ -251,6 +262,8 @@ export interface SaveResult {
   backup: string | null
   encoding: string
   eol: string
+  /** 若保存的是远程取回的临时文件，回写后这里给出远端路径 */
+  remote?: string | null
 }
 
 /** 把编辑后的整份行写回文件（沿用原编码/行尾，先备份 .comparer.bak）。 */
@@ -454,3 +467,6 @@ export const remoteList = (req: RemoteRequest) => invoke<RemoteEntry[]>('remote_
 
 /** 递归取回远端目录，返回本地临时目录 */
 export const remoteFetchTree = (req: RemoteRequest) => invoke<RemoteTreeResult>('remote_fetch_tree', { req })
+
+/** 查询本地路径是否对应一次远程取回（用于 REMOTE 标记与回写判断） */
+export const isRemotePath = (path: string) => invoke<boolean>('is_remote_path', { path })

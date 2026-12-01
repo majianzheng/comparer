@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
-import { pickFile, pickFolder, remoteFetch, remoteFetchTree, type RemoteRequest } from '@/api'
+import { pickFile, pickFolder, remoteFetch, remoteFetchTree, isRemotePath, type RemoteRequest } from '@/api'
 import RemoteDialog from './RemoteDialog.vue'
 
 /**
@@ -37,8 +37,16 @@ watch(
   () => props.modelValue,
   (v) => {
     if (!focused.value && v !== text.value) text.value = v
-    if (!v) remoteActive.value = false
-  }
+    if (!v) {
+      remoteActive.value = false
+    } else {
+      // 后端维护「本地临时路径 ↔ 远端」映射，这里按路径判断，保证标记准确（包括来自文件夹比较的路径）
+      isRemotePath(v).then((r) => {
+        if (props.modelValue === v) remoteActive.value = r
+      }).catch(() => {})
+    }
+  },
+  { immediate: true }
 )
 
 const iconName = computed(() => (props.mode === 'folder' ? props.icon || 'Folder' : props.icon || 'Document'))

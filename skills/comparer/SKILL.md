@@ -63,7 +63,7 @@ Use this before comparing when file types are uncertain. `kind` can be `text`, `
 
 The CLI only accepts **local paths**. The desktop app supports local ↔ remote and remote ↔ remote comparisons: each side has a cloud button that opens a single-side remote picker. Remote files support FTP / FTPS / SFTP / SCP / HTTP / HTTPS; remote folder browsing and recursive fetch support FTP / FTPS / SFTP only.
 
-Fetched remote content lands in a timestamped temp directory. To let an agent compare remote files, first obtain their local temp paths via the desktop app (or from a prior tool step that fetched them), then pass those paths to `comparer-cli`. Edits to temp files are not written back to the remote host.
+Fetched remote content lands in a timestamped temp directory. To let an agent compare remote files, first obtain their local temp paths via the desktop app (or from a prior tool step that fetched them), then pass those paths to `comparer-cli`. The CLI is **read-only**: it never uploads or writes back. To push changes to the remote host, use the desktop app — edits, sync blocks, merge output and folder copy/delete on a remote-fetched path are automatically written back to the remote path (sandboxed to the fetched file/directory), and the success toast reports the remote path.
 
 ## Exit codes
 

@@ -629,6 +629,9 @@ pub struct SyncResult {
     pub applied: u32,
     pub bytes: u64,
     pub backup: Option<String>,
+    /// 若目标侧是远程取回的临时文件，回写后这里给出远端路径。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<String>,
 }
 
 fn eol_str(eol: &str) -> &'static str {
@@ -785,6 +788,7 @@ pub fn sync_block(req: &SyncRequest) -> Result<SyncResult, String> {
         applied: (end - start + 1) as u32,
         bytes: bytes.len() as u64,
         backup,
+        remote: None,
     })
 }
 
@@ -806,6 +810,9 @@ pub struct SaveResult {
     pub backup: Option<String>,
     pub encoding: String,
     pub eol: String,
+    /// 若保存的是远程取回的临时文件，回写后这里给出远端路径。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<String>,
 }
 
 /// 用户直接在面板里改了几行后保存：沿用原文件的编码、行尾和结尾换行约定，
@@ -842,6 +849,7 @@ pub fn save_lines(req: &SaveRequest) -> Result<SaveResult, String> {
         backup,
         encoding: enc,
         eol: eol_name,
+        remote: None,
     })
 }
 

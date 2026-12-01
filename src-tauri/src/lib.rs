@@ -27,6 +27,14 @@ struct AppMeta {
     tauri: String,
 }
 
+/// 若本地路径是远程取回的临时文件，写回后上传远端；返回远端路径。
+fn push_back_remote(local_path: &str) -> Result<Option<String>, String> {
+    match remote::upload(local_path) {
+        Ok(path) => Ok(path),
+        Err(e) => Err(format!("本地已保存，但回写远端失败：{e}")),
+    }
+}
+
 /// 从 FTP/SFTP 取回文件到临时目录（凭据不进命令行）
 #[tauri::command]
 async fn remote_fetch(req: remote::RemoteRequest) -> Result<remote::RemoteFile, String> {
@@ -49,6 +57,12 @@ async fn remote_fetch_tree(req: remote::RemoteRequest) -> Result<remote::RemoteT
     tauri::async_runtime::spawn_blocking(move || remote::fetch_tree(&req))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// 查询本地路径是否对应一次远程取回（用于前端 REMOTE 标记）。
+#[tauri::command]
+fn is_remote_path(path: String) -> bool {
+    remote::is_remote(&path)
 }
 
 #[tauri::command]
@@ -134,16 +148,30 @@ async fn compare_merge(req: merge::MergeRequest) -> Result<merge::MergeResult, S
 
 #[tauri::command]
 async fn sync_text_block(req: textdiff::SyncRequest) -> Result<textdiff::SyncResult, String> {
-    tauri::async_runtime::spawn_blocking(move || textdiff::sync_block(&req))
+    let result = tauri::async_runtime::spawn_blocking(move || textdiff::sync_block(&req))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())??;
+
+    // 若目标侧是远程取回的临时文件，同步后回写远端
+    let remote = push_back_remote(&result.target)?;
+    Ok(textdiff::SyncResult {
+        remote,
+        ..result
+    })
 }
 
 #[tauri::command]
 async fn save_text_lines(req: textdiff::SaveRequest) -> Result<textdiff::SaveResult, String> {
-    tauri::async_runtime::spawn_blocking(move || textdiff::save_lines(&req))
+    let result = tauri::async_runtime::spawn_blocking(move || textdiff::save_lines(&req))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())??;
+
+    // 保存后回写远端
+    let remote = push_back_remote(&result.path)?;
+    Ok(textdiff::SaveResult {
+        remote,
+        ..result
+    })
 }
 
 #[tauri::command]
@@ -155,23 +183,40 @@ async fn image_diff(left: String, right: String) -> Result<imgdiff::ImageDiffRes
 
 #[tauri::command]
 async fn copy_path(from: String, to: String) -> Result<fsops::CopyReport, String> {
-    tauri::async_runtime::spawn_blocking(move || fsops::copy(&from, &to))
+    let dst = to.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || fsops::copy(&from, &dst))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())??;
+
+    // 若复制目标是远程取回的临时文件/目录，回写远端
+    let remote = push_back_remote(&to)?;
+    Ok(fsops::CopyReport {
+        remote,
+        ..result
+    })
 }
 
 #[tauri::command]
-async fn delete_path(path: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || fsops::delete(&path))
+async fn delete_path(path: String) -> Result<Option<String>, String> {
+    let local = path.clone();
+    tauri::async_runtime::spawn_blocking(move || fsops::delete(&local))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())??;
+
+    // 删除后同步删除远端对应文件（若原本是远程取回）
+    remote::delete_remote(&path)
 }
 
 #[tauri::command]
 async fn write_text_file(path: String, content: String) -> Result<u64, String> {
-    tauri::async_runtime::spawn_blocking(move || fsops::write_text(&path, &content))
+    let local = path.clone();
+    let bytes = tauri::async_runtime::spawn_blocking(move || fsops::write_text(&local, &content))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())??;
+
+    // 写入后回写远端（合并视图中心可能是远程取回的临时文件）
+    let _ = push_back_remote(&path)?;
+    Ok(bytes)
 }
 
 #[tauri::command]
@@ -453,6 +498,7 @@ pub fn run() {
             remote_fetch,
             remote_list,
             remote_fetch_tree,
+            is_remote_path,
             compare_text,
             preview_text,
             compare_folders,

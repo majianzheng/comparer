@@ -135,7 +135,7 @@ Comparer follows the Beyond Compare model: **each side independently chooses a l
 
 - Every path box has a cloud button: open the single-side remote picker, enter host/path/auth, optionally use "Browse" to walk directories, then fetch into a temp folder.
 - Tools → **Remote file compare** / **Remote folder compare** configures both remote endpoints at once.
-- Fetched content becomes an ordinary local temp path; comparison, editing, saving and recursive folder logic are identical to local files. Changes to the temp copy are **not written back** — upload separately if you need to update the remote side.
+- Fetched content becomes an ordinary local temp path; comparison, editing, saving and recursive folder logic are identical to local files. **Changes to a fetched remote path are automatically written back to the remote side**: sync diff blocks, save manual edits (Ctrl+S), write merge output to the center, and copy/delete on a remote folder side all push back to the matching remote path after the local temp copy is updated (upload supports FTP / FTPS / SFTP / SCP; remote delete supports FTP / FTPS / SFTP). The success toast after save/sync/copy includes the remote path. If the remote upload fails, the local copy is kept but you get a "saved locally, remote push failed" message.
 
 ![Remote dialog](docs/images/remote-compare.png)
 
@@ -172,7 +172,7 @@ comparer-cli detect a.txt b.csv config.yaml
 
 Exit codes: `0` identical, `1` differences found, `2` argument/runtime error. The `compare` JSON includes `status`, `hasDifferences`, `stats` and `diffs[]`; each diff has `kind`, `leftLine`, `rightLine`, `leftText`, `rightText`, plus `truncated` to tell you if `--max-diffs` cut the list.
 
-The CLI accepts **local paths only**. To compare remote content, fetch it to a temp folder with the desktop app's single-side remote picker first, then pass that temp path to the CLI; the CLI never takes URLs or credentials.
+The CLI accepts **local paths only** and is **read-only**. To compare remote content, fetch it to a temp folder with the desktop app's single-side remote picker first, then pass that temp path to the CLI; the CLI never takes URLs or credentials and never uploads/writes back. Pushing back to the remote (save, sync, copy, delete) is desktop-only.
 
 The bundled skill at `skills/comparer/SKILL.md` explains how to locate the executable, call `compare` / `detect`, interpret the JSON fields and follow a recommended agent workflow.
 

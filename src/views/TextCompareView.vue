@@ -557,7 +557,15 @@ async function applySync(target: 'left' | 'right', orig: number, single: boolean
       ignoreWhitespace: ignoreWhitespace.value,
       ignoreCase: ignoreCase.value
     }, single)
-    ElMessage.success(single ? t('text.rowSyncDone', { file: fileName }) : t('text.syncDone', { file: fileName }))
+    if (res.remote) {
+      ElMessage.success(
+        single
+          ? t('text.rowSyncDoneRemote', { file: fileName, remote: res.remote })
+          : t('text.syncDoneRemote', { file: fileName, remote: res.remote })
+      )
+    } else {
+      ElMessage.success(single ? t('text.rowSyncDone', { file: fileName }) : t('text.syncDone', { file: fileName }))
+    }
     if (res.backup) ElMessage.info(res.backup)
     activeOrig.value = -1
     await run(true)
@@ -677,7 +685,11 @@ async function save(side?: 'left' | 'right') {
     for (const s of sides) {
       const lt = s === 'left' ? res.left : res.right
       const out = await saveTextLines(lt.path, lt.lines)
-      ElMessage.success(t('text.savedFile', { file: lt.name, enc: out.encoding }))
+      if (out.remote) {
+        ElMessage.success(t('text.savedRemote', { file: lt.name, remote: out.remote }))
+      } else {
+        ElMessage.success(t('text.savedFile', { file: lt.name, enc: out.encoding }))
+      }
     }
     pendingL.clear()
     pendingR.clear()

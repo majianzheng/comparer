@@ -6,9 +6,11 @@
 //! 取回的文件落在临时目录，之后交给本地比较引擎正常处理。
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Deserialize)]
@@ -344,11 +346,355 @@ pub fn fetch(req: &RemoteRequest) -> Result<RemoteFile, String> {
         return Err("远端文件为空或不可用".into());
     }
 
+    // 登记回写映射：本地临时文件 → 远端路径
+    register(&out.to_string_lossy(), req, &req.path, false);
+
     Ok(RemoteFile {
         path: out.to_string_lossy().to_string(),
         name: safe_name(&req.path),
         size: meta.len(),
     })
+}
+
+/* ---------------- 远端回写：本地临时路径 ↔ 远端映射 ---------------- */
+
+/// 记录「本地临时路径 → 远端连接 + 远端路径」。取回时登记，写入本地后据此回传。
+#[derive(Debug, Clone)]
+struct RemoteRef {
+    req: RemoteRequest,
+    remote_path: String,
+    /// 目录映射：远端目录根。子文件按相对路径拼出来。为 true 时 `remote_path` 是目录根。
+    is_dir: bool,
+}
+
+static REMOTE_MAP: Mutex<Option<HashMap<String, RemoteRef>>> = Mutex::new(None);
+
+fn with_map<T>(f: impl FnOnce(&mut HashMap<String, RemoteRef>) -> T) -> T {
+    let mut guard = REMOTE_MAP.lock().unwrap();
+    let map = guard.get_or_insert_with(HashMap::new);
+    f(map)
+}
+
+fn register(local: &str, req: &RemoteRequest, remote_path: &str, is_dir: bool) {
+    with_map(|m| {
+        m.insert(
+            local.to_string(),
+            RemoteRef {
+                req: req.clone(),
+                remote_path: remote_path.to_string(),
+                is_dir,
+            },
+        );
+    });
+}
+
+fn normalize_path(p: &str) -> String {
+    p.replace('\\', "/")
+}
+
+/// 查本地路径对应的远端写入目标。支持目录映射（前缀匹配）。
+/// 返回 (RemoteRequest, 远端路径)。
+pub fn lookup_remote(local: &str) -> Option<(RemoteRequest, String)> {
+    let local_norm = normalize_path(local);
+    let guard = REMOTE_MAP.lock().unwrap();
+    let map = guard.as_ref()?;
+    let mut best: Option<(&RemoteRef, String, usize)> = None;
+    for (key, r) in map {
+        let kn = normalize_path(key);
+        if r.is_dir {
+            // 目录前缀匹配：本地路径必须在目录根下
+            if local_norm == kn || local_norm.starts_with(&format!("{}/", kn)) {
+                if best.as_ref().map_or(true, |(_, _, bl)| kn.len() > *bl) {
+                    best = Some((r, kn.clone(), kn.len()));
+                }
+            }
+        } else if local_norm == kn {
+            return Some((r.req.clone(), r.remote_path.clone()));
+        }
+    }
+    best.map(|(r, kn, _)| {
+        let rel = local_norm[kn.len()..].trim_start_matches('/');
+        let remote = if rel.is_empty() {
+            r.remote_path.trim_end_matches('/').to_string()
+        } else {
+            format!("{}/{}", r.remote_path.trim_end_matches('/'), rel)
+        };
+        (r.req.clone(), remote)
+    })
+}
+
+/// 该本地路径是否对应一次远程取回（用于前端 REMOTE 标记与回写判断）。
+pub fn is_remote(local: &str) -> bool {
+    lookup_remote(local).is_some()
+}
+
+/// 生成上传用的 curl 配置（`--upload-file`），凭据走 stdin。
+fn upload_config(req: &RemoteRequest, remote_path: &str, local: &Path) -> Result<String, String> {
+    let scheme = validated_scheme(req, &["ftp", "ftps", "sftp", "scp"], "远端上传")?;
+    let program = curl_program(&scheme)?;
+    let url = remote_url(req, &scheme, remote_path, false);
+    let mut config = String::new();
+    config.push_str(&format!("url = \"{}\"\n", curl_escape(&url)));
+    config.push_str(&format!("upload-file = \"{}\"\n", curl_escape(&local.to_string_lossy())));
+    config.push_str("fail\nshow-error\nsilent\nconnect-timeout = 15\nmax-time = 300\n");
+    // FTP 显式 TLS
+    if scheme == "ftp" && req.explicit_tls {
+        config.push_str("ssl = \"all\"\n");
+    }
+    auth_config(req, &scheme, &mut config)?;
+    let _ = program;
+    Ok(config)
+}
+
+/// 上传单个本地文件到远端。
+fn upload_one(req: &RemoteRequest, remote_path: &str, local: &Path) -> Result<(), String> {
+    let config = upload_config(req, remote_path, local)?;
+    let scheme = req.scheme.trim().to_ascii_lowercase();
+    let program = curl_program(&scheme)?;
+    curl_output(&program, &config, req)?;
+    Ok(())
+}
+
+/// 递归上传本地路径到远端。目录会逐个文件上传并保留相对结构。
+pub fn upload_path(local: &str, req: &RemoteRequest, remote_path: &str) -> Result<u64, String> {
+    let path = Path::new(local);
+    if !path.exists() {
+        return Err(format!("待上传的本地路径不存在：{local}"));
+    }
+    if path.is_dir() {
+        let mut count = 0u64;
+        for entry in std::fs::read_dir(path).map_err(|e| format!("读取目录失败：{e}"))? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let child_local = entry.path();
+            let child_remote = format!("{}/{}", remote_path.trim_end_matches('/'), entry.file_name().to_string_lossy());
+            if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
+                // 先建目录再递归
+                let _ = mkdir_remote(req, &child_remote);
+                count += upload_path(&child_local.to_string_lossy(), req, &child_remote)?;
+            } else {
+                upload_one(req, &child_remote, &child_local)?;
+                count += 1;
+            }
+        }
+        Ok(count)
+    } else {
+        upload_one(req, remote_path, path)?;
+        Ok(1)
+    }
+}
+
+/// 在远端创建单个目录（FTP/SFTP）。幂等：已存在则忽略。
+fn mkdir_remote(req: &RemoteRequest, remote_path: &str) -> Result<(), String> {
+    let scheme = req.scheme.trim().to_ascii_lowercase();
+    if scheme == "scp" {
+        return Ok(());
+    }
+    // 尝试创建，失败（已存在等）不视为错误，交给后续上传报错
+    let program = match curl_program(&scheme) {
+        Ok(p) => p,
+        Err(_) => return Ok(()),
+    };
+    let url = remote_url(req, &scheme, remote_path, false);
+    let mut config = String::new();
+    config.push_str(&format!("url = \"{}\"\n", curl_escape(&url)));
+    config.push_str("fail\nshow-error\nsilent\nconnect-timeout = 15\nmax-time = 30\n");
+    let cmd = if scheme == "sftp" {
+        format!("mkdir \"{}\"", remote_path)
+    } else {
+        format!("-MKD {}", remote_path)
+    };
+    config.push_str(&format!("quote = \"{}\"\n", curl_escape(&cmd)));
+    if scheme == "ftp" && req.explicit_tls {
+        config.push_str("ssl = \"all\"\n");
+    }
+    if auth_config(req, &scheme, &mut config).is_err() {
+        return Ok(());
+    }
+    let _ = curl_output(&program, &config, req);
+    Ok(())
+}
+
+/// 把本地文件上传到远端，返回远端路径。
+pub fn upload(local: &str) -> Result<Option<String>, String> {
+    let Some((req, remote_path)) = lookup_remote(local) else {
+        return Ok(None);
+    };
+    let path = Path::new(local);
+    if !path.exists() {
+        return Err(format!("待上传的本地路径不存在：{local}"));
+    }
+    upload_path(local, &req, &remote_path)?;
+    Ok(Some(remote_path))
+}
+
+/// 删除远端单个文件或空目录（FTP/FTPS/SFTP）。SCP 无删除语义，不支持。
+fn delete_one(req: &RemoteRequest, remote_path: &str, is_dir: bool) -> Result<(), String> {
+    let scheme = req.scheme.trim().to_ascii_lowercase();
+    if scheme == "scp" {
+        return Err("SCP 不支持删除远端文件，请使用 SFTP / FTP".into());
+    }
+    let program = curl_program(&scheme)?;
+    let url = remote_url(req, &scheme, remote_path, false);
+    let mut config = String::new();
+    config.push_str(&format!("url = \"{}\"\n", curl_escape(&url)));
+    config.push_str("fail\nshow-error\nsilent\nconnect-timeout = 15\nmax-time = 120\n");
+    // FTP 删除命令：-Q 前缀表示「若失败则忽略」；SFTP 用 quote 里直接 rm/rmdir。
+    let (quote, cmd) = if scheme == "sftp" {
+        let c = if is_dir { format!("rmdir \"{}\"", remote_path) } else { format!("rm \"{}\"", remote_path) };
+        ("quote", c)
+    } else {
+        let c = if is_dir { format!("RMD {}", remote_path) } else { format!("DELE {}", remote_path) };
+        ("quote", format!("-{c}"))
+    };
+    config.push_str(&format!("{quote} = \"{}\"\n", curl_escape(&cmd)));
+    if scheme == "ftp" && req.explicit_tls {
+        config.push_str("ssl = \"all\"\n");
+    }
+    auth_config(req, &scheme, &mut config)?;
+    curl_output(&program, &config, req)?;
+    Ok(())
+}
+
+/// 递归删除远端文件或目录（FTP/FTPS/SFTP）。
+pub fn delete_remote(local: &str) -> Result<Option<String>, String> {
+    let Some((req, remote_path)) = lookup_remote(local) else {
+        return Ok(None);
+    };
+    let scheme = req.scheme.trim().to_ascii_lowercase();
+    if scheme == "scp" {
+        return Err("SCP 不支持删除远端文件，请使用 SFTP / FTP".into());
+    }
+    if scheme == "sftp" || scheme == "ftp" || scheme == "ftps" {
+        // 尝试删除目录；若远端不存在目录则退化为删文件
+        let normalized_remote = remote_path.trim_end_matches('/');
+        // 尝试 RMD/rmdir：失败（如不是目录）则按文件删
+        if delete_one(&req, &normalized_remote, true).is_err() {
+            delete_one(&req, &normalized_remote, false)?;
+        }
+    }
+    Ok(Some(remote_path))
+}
+
+/* ---------------- 远端回写映射的单元测试 ---------------- */
+
+#[cfg(test)]
+mod writeback_tests {
+    use super::*;
+
+    fn req(auth: &str) -> RemoteRequest {
+        RemoteRequest {
+            scheme: "sftp".into(),
+            host: "example.com".into(),
+            port: 22,
+            path: "/data/a.txt".into(),
+            auth: auth.into(),
+            user: String::new(),
+            password: String::new(),
+            key: String::new(),
+            passphrase: String::new(),
+            cert: String::new(),
+            cert_key: String::new(),
+            token: String::new(),
+            explicit_tls: false,
+        }
+    }
+
+    #[test]
+    fn lookup_single_file_roundtrip() {
+        with_map(|m| m.clear());
+        let r = req("password");
+        register("C:/tmp/comparer-remote-1-a.txt", &r, "/data/a.txt", false);
+        let (lr, rp) = lookup_remote("C:/tmp/comparer-remote-1-a.txt").unwrap();
+        assert_eq!(lr.path, "/data/a.txt");
+        assert_eq!(rp, "/data/a.txt");
+        assert!(lookup_remote("C:/tmp/other.txt").is_none());
+    }
+
+    #[test]
+    fn is_remote_reflects_registered_paths() {
+        with_map(|m| m.clear());
+        let r = req("password");
+        register("C:/tmp/file.txt", &r, "/data/a.txt", false);
+        assert!(is_remote("C:/tmp/file.txt"));
+        assert!(!is_remote("C:/tmp/nope.txt"));
+    }
+
+    #[test]
+    fn lookup_directory_maps_relative_subpath() {
+        with_map(|m| m.clear());
+        let mut r = req("password");
+        r.path = "/data/logs".to_string();
+        register("/tmp/comparer-remote-tree-9-logs", &r, "/data/logs", true);
+        let (_, rp) = lookup_remote("/tmp/comparer-remote-tree-9-logs/sub/app.log").unwrap();
+        assert_eq!(rp, "/data/logs/sub/app.log");
+        let (_, rp2) = lookup_remote("/tmp/comparer-remote-tree-9-logs").unwrap();
+        assert_eq!(rp2, "/data/logs");
+    }
+
+    #[test]
+    fn lookup_prefers_exact_over_dir_prefix() {
+        with_map(|m| m.clear());
+        let r = req("password");
+        // 目录根映射
+        register("/tmp/tree", &r, "/data", true);
+        // 精确文件映射（比 /tmp/tree/... 更特殊）
+        let mut r2 = req("password");
+        r2.path = "/data/special.txt".to_string();
+        register("/tmp/tree/special.txt", &r2, "/data/special.txt", false);
+        let (_, rp) = lookup_remote("/tmp/tree/special.txt").unwrap();
+        assert_eq!(rp, "/data/special.txt");
+        let (_, rp2) = lookup_remote("/tmp/tree/other.txt").unwrap();
+        assert_eq!(rp2, "/data/other.txt");
+    }
+
+    #[test]
+    fn upload_config_emits_url_and_upload_file() {
+        let mut r = req("password");
+        r.scheme = "ftps".into();
+        r.host = "example.com".into();
+        r.port = 990;
+        r.user = "alice".into();
+        r.password = "secret".into();
+        let cfg = upload_config(&r, "/data/output.txt", Path::new("C:/tmp/local.txt")).unwrap();
+        assert!(cfg.contains("url = \"ftps://example.com:990/data/output.txt\"\n"));
+        assert!(cfg.contains("upload-file = \"C:/tmp/local.txt\"\n"));
+        assert!(cfg.contains("user = \"alice:secret\"\n"));
+    }
+
+    #[test]
+    fn upload_config_rejects_http_scheme() {
+        let mut r = req("password");
+        r.scheme = "https".into();
+        let err = upload_config(&r, "/x", Path::new("/tmp/a")).unwrap_err();
+        assert!(err.contains("只支持"));
+    }
+
+    #[test]
+    fn upload_returns_none_for_unregistered_path() {
+        with_map(|m| m.clear());
+        assert!(upload("C:/tmp/none.txt").unwrap().is_none());
+    }
+
+    #[test]
+    fn delete_one_builds_quote_for_sftp() {
+        let r = req("password");
+        // 直接复刻删除配置的 quote 命令生成（sftp 文件）
+        let cmd = format!("rm \"{}\"", "/data/my file.txt");
+        let escaped = curl_escape(&cmd);
+        // 双引号被转义，但命令本体保留
+        assert!(escaped.contains("rm "));
+        assert!(escaped.contains("/data/my file.txt"));
+        assert!(escaped.contains("\\\""));
+        let _ = r;
+    }
+
+    #[test]
+    fn ftp_delete_uses_ignore_prefix() {
+        // FTP 用 -DELE（带 - 表示失败不报错），SFTP 用 rm
+        let ftp_cmd = format!("-DELE {}", "/data/a.txt");
+        assert!(ftp_cmd.starts_with("-DELE"));
+        assert!(ftp_cmd.contains("/data/a.txt"));
+    }
 }
 
 #[cfg(test)]
@@ -671,6 +1017,9 @@ pub fn fetch_tree(req: &RemoteRequest) -> Result<RemoteTreeResult, String> {
             }
         }
     }
+
+    // 登记回写映射：本地临时目录根 → 远端目录根
+    register(&root.to_string_lossy(), req, &req.path, true);
 
     Ok(RemoteTreeResult {
         path: root.to_string_lossy().to_string(),

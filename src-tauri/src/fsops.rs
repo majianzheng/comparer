@@ -10,6 +10,9 @@ pub struct CopyReport {
     pub files: u64,
     pub dirs: u64,
     pub bytes: u64,
+    /// 若目标是远程取回的临时文件/目录，复制后回写远端路径。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<String>,
 }
 
 fn copy_file(from: &Path, to: &Path) -> Result<u64, String> {
@@ -51,6 +54,7 @@ pub fn copy(from: &str, to: &str) -> Result<CopyReport, String> {
         files: 0,
         dirs: 0,
         bytes: 0,
+        remote: None,
     };
     if src.is_dir() {
         copy_dir(src, dst, &mut report)?;
